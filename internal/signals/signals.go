@@ -2,8 +2,9 @@
 // query, written in the store's own language with the subject's catalog
 // fields as parameters, read over a window, answering a number or no
 // data. Each store an estate keeps is an adapter (Prometheus, Azure
-// Monitor's Log Analytics, and Azure's own platform metrics and Resource
-// Health); Memory stands in for one in tests. Which query reads which
+// Monitor's Log Analytics, Azure's own platform metrics and Resource
+// Health, and Cloudflare's zone analytics); Memory stands in for one in
+// tests. Which query reads which
 // signal for which blueprint is the estate's, in the routing document's
 // settings (Settings), never in code. It has no storage.
 package signals
@@ -94,6 +95,7 @@ const (
 	StorePrometheus    = "prometheus"
 	StoreAzureMonitor  = "azure-monitor"
 	StoreAzurePlatform = "azure-platform"
+	StoreCloudflare    = "cloudflare"
 )
 
 // Store is one signal store the estate keeps: its kind and where it is.
@@ -101,11 +103,13 @@ const (
 // Analytics workspace, read as the pod's workload identity. An Azure
 // platform store names nothing: it reads each resource's own metrics and
 // Resource Health through Azure Resource Manager, as the pod's workload
-// identity.
+// identity. A Cloudflare store names its zone, read with the desk's
+// Cloudflare token.
 type Store struct {
 	Kind      string `json:"kind" yaml:"kind"`
 	URL       string `json:"url,omitempty" yaml:"url,omitempty"`
 	Workspace string `json:"workspace,omitempty" yaml:"workspace,omitempty"`
+	Zone      string `json:"zone,omitempty" yaml:"zone,omitempty"`
 }
 
 // Signal is one query that reads one signal for things of one blueprint
@@ -157,6 +161,9 @@ type Settings struct {
 
 var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 
+// zoneRe is a Cloudflare zone id.
+var zoneRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 // Validate checks the whole of the settings against the estate's kinds.
 func (s Settings) Validate(kinds *change.Kinds) error {
 	names := make([]string, 0, len(s.Stores))
@@ -182,8 +189,15 @@ func (s Settings) Validate(kinds *change.Kinds) error {
 			if st.URL != "" || st.Workspace != "" {
 				return fmt.Errorf("store %s: an azure-platform store names no url and no workspace; it reads each resource through Azure Resource Manager", name)
 			}
+		case StoreCloudflare:
+			if !zoneRe.MatchString(st.Zone) || st.URL != "" || st.Workspace != "" {
+				return fmt.Errorf("store %s: a cloudflare store names its zone id, and no url or workspace", name)
+			}
 		default:
-			return fmt.Errorf("store %s: kind is %s, %s, or %s", name, StorePrometheus, StoreAzureMonitor, StoreAzurePlatform)
+			return fmt.Errorf("store %s: kind is %s, %s, %s, or %s", name, StorePrometheus, StoreAzureMonitor, StoreAzurePlatform, StoreCloudflare)
+		}
+		if st.Kind != StoreCloudflare && st.Zone != "" {
+			return fmt.Errorf("store %s: only a cloudflare store names a zone", name)
 		}
 	}
 	for i, q := range s.Queries {
@@ -221,8 +235,13 @@ func (s Settings) Validate(kinds *change.Kinds) error {
 		if !ok {
 			return fmt.Errorf("%s: there is no store %q", at, q.Store)
 		}
-		if st.Kind == StoreAzurePlatform {
+		switch st.Kind {
+		case StoreAzurePlatform:
 			if _, err := ParsePlatform(q.Query); err != nil {
+				return fmt.Errorf("%s: %v", at, err)
+			}
+		case StoreCloudflare:
+			if _, err := ParseCloudflare(q.Query); err != nil {
 				return fmt.Errorf("%s: %v", at, err)
 			}
 		}

@@ -53,9 +53,11 @@ var aggregations = map[string]string{
 // count, the least for minimum, the greatest for maximum, the mean for
 // average. where is the Metrics API's own $filter on the metric's
 // dimensions, to the end of the line. seen, for total and count only, names
-// a metric whose points prove the resource reported in the window: with no
-// points of its own, the read answers 0 when the seen metric has some,
-// since Azure sends no series for a filter that matched nothing.
+// a metric whose total proves the resource was used in the window: with no
+// points of its own, the read answers 0 when the seen metric's total is
+// above 0, since Azure sends no series for a filter that matched nothing.
+// A seen metric of only zeros proves nothing: Azure sends zeros for an
+// idle resource, and a window nobody used shows no harm it could have.
 type PlatformQuery struct {
 	Read        string
 	Resource    string
@@ -175,7 +177,7 @@ func (a *AzurePlatform) Read(ctx context.Context, q Query) (float64, error) {
 	}
 	v, err := a.metric(ctx, pq, pq.Metric, pq.Filter, q.From, q.To)
 	if errors.Is(err, ErrNoData) && pq.Seen != "" {
-		if _, seen := a.metric(ctx, pq, pq.Seen, "", q.From, q.To); seen == nil {
+		if n, seen := a.metric(ctx, pq, pq.Seen, "", q.From, q.To); seen == nil && n > 0 {
 			return 0, nil
 		}
 	}

@@ -17,6 +17,9 @@ type Opener struct {
 	signIn SignIn
 	// tokens is the identity signed in for each scope, made once.
 	tokens map[string]Tokens
+	// cloudflare is the API token Cloudflare stores read with; empty when
+	// the desk has none, and every such store is then blind.
+	cloudflare string
 	// fixed are adapters given by name, for tests, which win over the
 	// settings.
 	fixed map[string]Reader
@@ -51,6 +54,9 @@ func (o *Opener) tokensFor(scope string) (Tokens, error) {
 	return t, nil
 }
 
+// UseCloudflare reads every Cloudflare store with token.
+func (o *Opener) UseCloudflare(token string) { o.cloudflare = token }
+
 // Use puts an adapter under a store's name, for a test.
 func (o *Opener) Use(name string, r Reader) { o.fixed[name] = r }
 
@@ -80,6 +86,11 @@ func (o *Opener) Open(name string, st Store) (Reader, error) {
 			return nil, err
 		}
 		r = NewAzurePlatform(t)
+	case StoreCloudflare:
+		if o.cloudflare == "" {
+			return nil, errors.New("the desk has no Cloudflare token to read the zone with")
+		}
+		r = NewCloudflare(st.Zone, o.cloudflare)
 	default:
 		return nil, fmt.Errorf("no adapter for a %q store", st.Kind)
 	}

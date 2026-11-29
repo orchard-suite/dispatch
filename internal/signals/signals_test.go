@@ -260,6 +260,8 @@ func TestAzurePlatformReadsAMetricUnderItsAggregation(t *testing.T) {
 			_, _ = w.Write([]byte(`{"value":[{"errorCode":"InvalidSamplingType","errorMessage":"bad","timeseries":[]}]}`))
 		case q.Get("$filter") == "ResponseType eq 'AuthorizationError'":
 			_, _ = w.Write([]byte(`{"value":[{"errorCode":"Success","timeseries":[]}]}`))
+		case q.Get("metricnames") == "Idle":
+			_, _ = w.Write([]byte(`{"value":[{"errorCode":"Success","timeseries":[{"data":[{"timeStamp":"2026-11-01T12:00:00Z","total":0},{"timeStamp":"2026-11-01T12:01:00Z","total":0}]}]}]}`))
 		case q.Get("metricnames") == "Quiet":
 			_, _ = w.Write([]byte(`{"value":[{"errorCode":"Success","timeseries":[{"data":[{"timeStamp":"2026-11-01T12:00:00Z"}]}]}]}`))
 		case q.Get("aggregation") == "Minimum":
@@ -297,6 +299,9 @@ func TestAzurePlatformReadsAMetricUnderItsAggregation(t *testing.T) {
 	}
 	if _, err := read("metrics {resource_id} Transactions total seen Quiet where ResponseType eq 'AuthorizationError'"); !errors.Is(err, ErrNoData) {
 		t.Errorf("no series while the seen metric has no points is no data: %v", err)
+	}
+	if _, err := read("metrics {resource_id} Transactions total seen Idle where ResponseType eq 'AuthorizationError'"); !errors.Is(err, ErrNoData) {
+		t.Errorf("no series while the seen metric reports only zeros is no data: %v", err)
 	}
 	if _, err := read("metrics {resource_id} Broken total"); err == nil || errors.Is(err, ErrNoData) {
 		t.Errorf("a metric's error is a failed store: %v", err)

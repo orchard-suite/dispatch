@@ -160,7 +160,11 @@ func run(log *slog.Logger) error {
 			watchSignIn = signIn
 		}
 	}
-	d.UseSignals(signals.NewOpener(watchSignIn))
+	opener := signals.NewOpener(watchSignIn)
+	// The watch reads Cloudflare's zone analytics with this token, when it
+	// has one; without it every Cloudflare store is blind.
+	opener.UseCloudflare(os.Getenv("WATCH_CLOUDFLARE_TOKEN"))
+	d.UseSignals(opener)
 	if token := os.Getenv("GITHUB_TOKEN"); token != "" {
 		d.UseIssues(github.New(token))
 	}
@@ -266,7 +270,7 @@ func run(log *slog.Logger) error {
 		}()
 	}
 	log.Info("dispatch started", "public_url", cfg.PublicURL, "status", os.Getenv("STATUS_ADDR") != "",
-		"shared_secret", cfg.AlertmanagerToken != "", "notify", hooks.Enabled(), "orrery_resolves", catalog.Resolves(), "orrery_pushes", catalog.Pushes(), "annals", decisions.Enabled(), "channels", sealer.Keeps(), "teams_bot", botOn, "mail", mailKind, "sms", texts != nil, "discord", dbot != nil, "azure_monitor", azureMonitorOn, "assistant", d.HasAssistant(), "watch_azure", watchSignIn != nil)
+		"shared_secret", cfg.AlertmanagerToken != "", "notify", hooks.Enabled(), "orrery_resolves", catalog.Resolves(), "orrery_pushes", catalog.Pushes(), "annals", decisions.Enabled(), "channels", sealer.Keeps(), "teams_bot", botOn, "mail", mailKind, "sms", texts != nil, "discord", dbot != nil, "azure_monitor", azureMonitorOn, "assistant", d.HasAssistant(), "watch_azure", watchSignIn != nil, "watch_cloudflare", os.Getenv("WATCH_CLOUDFLARE_TOKEN") != "")
 
 	select {
 	case <-ctx.Done():
