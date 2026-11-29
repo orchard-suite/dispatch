@@ -103,13 +103,14 @@ const (
 // Analytics workspace, read as the pod's workload identity. An Azure
 // platform store names nothing: it reads each resource's own metrics and
 // Resource Health through Azure Resource Manager, as the pod's workload
-// identity. A Cloudflare store names its zone, read with the desk's
-// Cloudflare token.
+// identity. A Cloudflare store names its zone or its account, read with
+// the desk's Cloudflare token.
 type Store struct {
 	Kind      string `json:"kind" yaml:"kind"`
 	URL       string `json:"url,omitempty" yaml:"url,omitempty"`
 	Workspace string `json:"workspace,omitempty" yaml:"workspace,omitempty"`
 	Zone      string `json:"zone,omitempty" yaml:"zone,omitempty"`
+	Account   string `json:"account,omitempty" yaml:"account,omitempty"`
 }
 
 // Signal is one query that reads one signal for things of one blueprint
@@ -161,8 +162,8 @@ type Settings struct {
 
 var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 
-// zoneRe is a Cloudflare zone id.
-var zoneRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
+// cloudflareIDRe is a Cloudflare zone or account id.
+var cloudflareIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // Validate checks the whole of the settings against the estate's kinds.
 func (s Settings) Validate(kinds *change.Kinds) error {
@@ -190,14 +191,15 @@ func (s Settings) Validate(kinds *change.Kinds) error {
 				return fmt.Errorf("store %s: an azure-platform store names no url and no workspace; it reads each resource through Azure Resource Manager", name)
 			}
 		case StoreCloudflare:
-			if !zoneRe.MatchString(st.Zone) || st.URL != "" || st.Workspace != "" {
-				return fmt.Errorf("store %s: a cloudflare store names its zone id, and no url or workspace", name)
+			if (st.Zone == "") == (st.Account == "") || (st.Zone != "" && !cloudflareIDRe.MatchString(st.Zone)) ||
+				(st.Account != "" && !cloudflareIDRe.MatchString(st.Account)) || st.URL != "" || st.Workspace != "" {
+				return fmt.Errorf("store %s: a cloudflare store names a zone id or an account id, one of them, and no url or workspace", name)
 			}
 		default:
 			return fmt.Errorf("store %s: kind is %s, %s, %s, or %s", name, StorePrometheus, StoreAzureMonitor, StoreAzurePlatform, StoreCloudflare)
 		}
-		if st.Kind != StoreCloudflare && st.Zone != "" {
-			return fmt.Errorf("store %s: only a cloudflare store names a zone", name)
+		if st.Kind != StoreCloudflare && (st.Zone != "" || st.Account != "") {
+			return fmt.Errorf("store %s: only a cloudflare store names a zone or an account", name)
 		}
 	}
 	for i, q := range s.Queries {

@@ -12,7 +12,10 @@ import (
 	"github.com/orchard-suite/platformkit/v3/change"
 )
 
-const shopZone = "0123456789abcdef0123456789abcdef"
+const (
+	shopZone      = "0123456789abcdef0123456789abcdef"
+	shopCFAccount = "fedcba9876543210fedcba9876543210"
+)
 
 func TestCloudflareQueriesParse(t *testing.T) {
 	q, err := ParseCloudflare(`httpRequestsAdaptiveGroups seen where edgeResponseStatus_geq: 500, clientRequestHTTPHost: "{title}"`)
@@ -56,12 +59,14 @@ func TestCloudflareCountsTheZonesEventsInTheWindow(t *testing.T) {
 			for _, c := range counts {
 				gs = append(gs, map[string]int{"count": c})
 			}
-			body, _ := json.Marshal(map[string]any{"data": map[string]any{"viewer": map[string]any{"zones": []any{map[string]any{"groups": gs}}}}, "errors": nil})
+			body, _ := json.Marshal(map[string]any{"data": map[string]any{"viewer": map[string]any{"scope": []any{map[string]any{"groups": gs}}}}, "errors": nil})
 			_, _ = w.Write(body)
 		}
 		switch {
-		case a.Variables["zone"] != shopZone:
-			_, _ = w.Write([]byte(`{"data":{"viewer":{"zones":[]}},"errors":null}`))
+		case strings.Contains(a.Query, "accounts(filter: {accountTag: $id})") && a.Variables["id"] == shopCFAccount && strings.Contains(a.Query, "isSuccessfulLogin: 0"):
+			groups(2)
+		case a.Variables["id"] != shopZone || !strings.Contains(a.Query, "zones(filter: {zoneTag: $id})"):
+			_, _ = w.Write([]byte(`{"data":{"viewer":{"scope":[]}},"errors":null}`))
 		case strings.Contains(a.Query, "nopeGroups"):
 			_, _ = w.Write([]byte(`{"data":null,"errors":[{"message":"unknown field nopeGroups"}]}`))
 		case strings.Contains(a.Query, "quietGroups"):
@@ -75,7 +80,7 @@ func TestCloudflareCountsTheZonesEventsInTheWindow(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c := NewCloudflare(shopZone, "tok")
+	c := NewCloudflare(Store{Kind: StoreCloudflare, Zone: shopZone}, "tok")
 	c.UseBase(srv.URL)
 	ctx := context.Background()
 	read := func(text string) (float64, error) {
@@ -104,12 +109,17 @@ func TestCloudflareCountsTheZonesEventsInTheWindow(t *testing.T) {
 	if _, err := read("nopeGroups"); err == nil || errors.Is(err, ErrNoData) || !strings.Contains(err.Error(), "unknown field") {
 		t.Errorf("a GraphQL error is a failed store: %v", err)
 	}
-	other := NewCloudflare("ffffffffffffffffffffffffffffffff", "tok")
+	acct := NewCloudflare(Store{Kind: StoreCloudflare, Account: shopCFAccount}, "tok")
+	acct.UseBase(srv.URL)
+	if v, err := acct.Read(ctx, Query{Text: "accessLoginRequestsAdaptiveGroups where isSuccessfulLogin: 0", From: from, To: to}); err != nil || v != 2 {
+		t.Errorf("an account store reads the account's datasets: %v %v", v, err)
+	}
+	other := NewCloudflare(Store{Kind: StoreCloudflare, Zone: "ffffffffffffffffffffffffffffffff"}, "tok")
 	other.UseBase(srv.URL)
 	if _, err := other.Read(ctx, Query{Text: "httpRequestsAdaptiveGroups", From: from, To: to}); err == nil || errors.Is(err, ErrNoData) {
 		t.Errorf("a zone the token cannot read is a failed store: %v", err)
 	}
-	wrong := NewCloudflare(shopZone, "wrong")
+	wrong := NewCloudflare(Store{Kind: StoreCloudflare, Zone: shopZone}, "wrong")
 	wrong.UseBase(srv.URL)
 	if _, err := wrong.Read(ctx, Query{Text: "httpRequestsAdaptiveGroups", From: from, To: to}); err == nil || errors.Is(err, ErrNoData) || !strings.Contains(err.Error(), "not authorized") {
 		t.Errorf("a refused token is a failed store: %v", err)
@@ -125,11 +135,19 @@ func TestCloudflareStoresAreChecked(t *testing.T) {
 	if err := good.Validate(kinds); err != nil {
 		t.Fatal(err)
 	}
+	account := Settings{Stores: map[string]Store{"edge": {Kind: StoreCloudflare, Account: shopCFAccount}}, Queries: good.Queries}
+	if err := account.Validate(kinds); err != nil {
+		t.Errorf("an account store: %v", err)
+	}
 	for name, edit := range map[string]func(*Settings){
-		"no zone":                 func(s *Settings) { s.Stores["edge"] = Store{Kind: StoreCloudflare} },
+		"no zone": func(s *Settings) { s.Stores["edge"] = Store{Kind: StoreCloudflare} },
+		"a zone and an account": func(s *Settings) {
+			s.Stores["edge"] = Store{Kind: StoreCloudflare, Zone: shopZone, Account: shopCFAccount}
+		},
 		"a zone that is no id":    func(s *Settings) { s.Stores["edge"] = Store{Kind: StoreCloudflare, Zone: "example.com"} },
 		"a url":                   func(s *Settings) { s.Stores["edge"] = Store{Kind: StoreCloudflare, Zone: shopZone, URL: "https://x"} },
 		"a zone on another store": func(s *Settings) { s.Stores["edge"] = Store{Kind: StorePrometheus, URL: "http://x", Zone: shopZone} },
+		"an account on another":   func(s *Settings) { s.Stores["edge"] = Store{Kind: StoreAzurePlatform, Account: shopCFAccount} },
 		"a query it cannot read":  func(s *Settings) { s.Queries[0].Query = "httpRequests where x: 1" },
 	} {
 		s := Settings{Stores: map[string]Store{"edge": good.Stores["edge"]}, Queries: []Signal{good.Queries[0]}}

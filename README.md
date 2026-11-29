@@ -571,7 +571,8 @@ says which.
   platform (each resource's own platform metrics and Resource Health,
   read through Azure Resource Manager as the pod's workload identity, with
   no workspace and nothing set up per resource), and Cloudflare (a zone's
-  analytics, read with the API token in `WATCH_CLOUDFLARE_TOKEN`). Which query reads which
+  or an account's analytics, read with the API token in
+  `WATCH_CLOUDFLARE_TOKEN`). Which query reads which
   signal for which subjects is in the routing document, never in code:
 
   ```yaml
@@ -583,6 +584,7 @@ says which.
           logs: {kind: azure-monitor, workspace: 00000000-0000-0000-0000-000000000000}
           azure: {kind: azure-platform}
           edge: {kind: cloudflare, zone: 0123456789abcdef0123456789abcdef}
+          gate: {kind: cloudflare, account: fedcba9876543210fedcba9876543210}
         queries:
           - blueprint: k8s_workload
             signal: restarts
@@ -641,17 +643,19 @@ says which.
   allowance (Azure Monitor pricing, "Platform metric queries"); Resource
   Health is free.
 - **Cloudflare queries.** One line: `<dataset> [seen] [where <filter>]`.
-  `dataset` is one of the zone's adaptive groups in Cloudflare's GraphQL
-  Analytics API, such as `httpRequestsAdaptiveGroups` or
-  `dnsAnalyticsAdaptiveGroups`, and the read answers how many of its
-  events fell in the window. `where` is the dataset's own filter fields
+  A Cloudflare store names one zone or one account, and `dataset` is one
+  of its adaptive groups in Cloudflare's GraphQL Analytics API: a zone's,
+  such as `httpRequestsAdaptiveGroups` or `dnsAnalyticsAdaptiveGroups`, or
+  an account's, such as `accessLoginRequestsAdaptiveGroups`. The read
+  answers how many of its events fell in the window. `where` is the dataset's own filter fields
   in GraphQL's input syntax, to the end of the line, such as
   `edgeResponseStatus_geq: 500, clientCountryName: "US"`; a parameter
   inside it is quoted as GraphQL quotes a string. Cloudflare answers no
   group for a filter that matched nothing, so `seen` makes that 0 when
-  the zone's dataset holds any event in the window, and no data when it
-  holds none. The token needs only Analytics Read on the zone. A Free
-  zone keeps these datasets, with a short history.
+  the dataset holds any event in the window, and no data when it holds
+  none. The token needs only Analytics Read on what the stores name: the
+  zone's, and the account's. A Free plan keeps these datasets, with a
+  short history.
 - **Seen, clean, or blind.** Each kind on each subject is recorded as
   `harm`, `clean`, or `blind`, with the signals it read. Blind is never
   clean: a subject whose blueprint has no query, a store with no adapter,
@@ -958,7 +962,7 @@ metrics; the rest are the desk's own, in `internal/metrics`:
 | `MAIL_SMTP_URL` | Sends email through an SMTP server instead: `smtp://user:pass@host:587` (STARTTLS, required before signing in) or `smtps://user:pass@host:465`. A secret; never logged. Set one transport, not both. |
 | `ANNALS_URL`, `ANNALS_TOKEN` | Annals's API base URL and a token issued for the source `dispatch`. Off unless both are set. |
 | `WATCH_APP_ID`, `WATCH_TENANT_ID`, `WATCH_TOKEN_FILE` | The Entra app or managed identity the watch reads Azure stores as, its tenant, and its federated token file. Default `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_FEDERATED_TOKEN_FILE`. It needs Log Analytics Reader on what an Azure Monitor store reads, and metrics and Resource Health reads on what an Azure platform store reads. Without one every Azure store is blind. |
-| `WATCH_CLOUDFLARE_TOKEN` | The Cloudflare API token the watch reads Cloudflare stores with: Analytics Read on each zone a store names, and nothing more. Without one every Cloudflare store is blind. |
+| `WATCH_CLOUDFLARE_TOKEN` | The Cloudflare API token the watch reads Cloudflare stores with: Analytics Read on each zone and account a store names, and nothing more. Without one every Cloudflare store is blind. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | OTLP export. |
 | `FARO_URL`, `FARO_API_KEY` | The browser telemetry relay. |
 

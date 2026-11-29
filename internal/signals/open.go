@@ -90,7 +90,7 @@ func (o *Opener) Open(name string, st Store) (Reader, error) {
 		if o.cloudflare == "" {
 			return nil, errors.New("the desk has no Cloudflare token to read the zone with")
 		}
-		r = NewCloudflare(st.Zone, o.cloudflare)
+		r = NewCloudflare(st, o.cloudflare)
 	default:
 		return nil, fmt.Errorf("no adapter for a %q store", st.Kind)
 	}
