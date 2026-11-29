@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.5.0](https://github.com/orchard-suite/dispatch/compare/v1.4.0...v1.5.0) (2026-11-29)
+
+### Features
+
+* **dispatch:** read a cloudflare account's analytics ([33aa3f1](https://github.com/orchard-suite/dispatch/commit/33aa3f14edb78fde11881c40b95d6f91147eb148))
+
 ## [1.4.0](https://github.com/orchard-suite/dispatch/compare/v1.3.1...v1.4.0) (2026-11-29)
 
 ### Features
