@@ -116,3 +116,21 @@ func raw(e change.Event) []byte {
 	}
 	return b
 }
+
+// Written is a change.written event: a write an activity log recorded to
+// thing at at. With a change, the write is that change's and carries its
+// digest; with none, it is a change nobody stated.
+func Written(sender, key string, thing change.Ref, at time.Time, of *Change) []byte {
+	h := change.Header{Event: change.EventWritten, Sender: sender, Key: key, At: at.UTC()}
+	if of != nil {
+		h.Of, h.Digest = of.Of(), of.Digest
+	}
+	return raw(&change.Written{
+		Header:    h,
+		Log:       change.Log{Kind: "azure-activity", Name: "cloud-activity", Ref: key},
+		Actor:     change.Actor{Kind: change.ActorPerson, ID: "user@example.com"},
+		Resource:  "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Web/sites/shop",
+		Thing:     &thing,
+		Operation: "Microsoft.Web/sites/config/write",
+	})
+}

@@ -93,6 +93,34 @@ func watched(kinds *change.Kinds, name string) time.Duration {
 	return time.Duration(k.Watch)
 }
 
+// longestKind is the longest window of every disruption kind the estate
+// knows: how long a change that names no effect is watched.
+func longestKind(kinds *change.Kinds) time.Duration {
+	var longest time.Duration
+	for _, k := range kinds.All() {
+		longest = max(longest, watched(kinds, k.Name))
+	}
+	return longest
+}
+
+// unknownEffects is what the watch reads on a change nobody stated: every
+// disruption kind on each thing it touched, by a path nobody named.
+func unknownEffects(things []change.Ref, kinds *change.Kinds) []change.Effect {
+	var out []change.Effect
+	for _, t := range things {
+		for _, k := range kinds.All() {
+			if watched(kinds, k.Name) > 0 {
+				out = append(out, change.Effect{Kind: k.Name, Subject: t, Path: PathUnknown})
+			}
+		}
+	}
+	return out
+}
+
+// PathUnknown is the path of a change nobody stated: nothing says how it
+// reached the thing.
+const PathUnknown = "unknown"
+
 func longestWindow(effects []change.Effect, kinds *change.Kinds) time.Duration {
 	var longest time.Duration
 	for _, e := range effects {
@@ -175,7 +203,12 @@ func (d *Desk) closeWatch(ctx context.Context, id int64) error {
 	for _, t := range c.Things {
 		watchedSet[t] = true
 	}
-	for _, e := range c.Effects {
+	unstated := c.Kind == incident.ChangeKindUnstated
+	effects := c.Effects
+	if unstated {
+		effects = unknownEffects(c.Things, kinds)
+	}
+	for _, e := range effects {
 		window := watched(kinds, e.Kind)
 		if window == 0 {
 			continue
@@ -211,6 +244,10 @@ func (d *Desk) closeWatch(ctx context.Context, id int64) error {
 	}
 	verdict := overall(sights)
 	of := *c.Record
+	if unstated {
+		// The verdict on a change nobody stated names its write, and has no statement's digest.
+		of.Event = change.EventWritten
+	}
 	obs := &change.Observed{
 		Header:    change.Header{Event: change.EventObserved, Sender: Machine, Key: observedKey(of), At: now.UTC(), Of: &of, Digest: c.Digest},
 		Watch:     change.Watcher{Name: Machine, Version: d.versionName()},
@@ -238,7 +275,8 @@ func (d *Desk) closeWatch(ctx context.Context, id int64) error {
 				return err
 			}
 		}
-		if d.orrery.Pushes() {
+		// The hub lays a verdict on the safe paths of the change it stated; an unstated change earns no proof.
+		if d.orrery.Pushes() && !unstated {
 			if err := d.Store.SaveSend(ctx, tx, id, SendOrrery, raw, now); err != nil {
 				return err
 			}
@@ -253,7 +291,7 @@ func (d *Desk) closeWatch(ctx context.Context, id int64) error {
 		d.metrics.Sight(ctx, s.Verdict)
 	}
 	d.log.InfoContext(ctx, "watch closed", "change", id, "verdict", verdict, "sights", len(sights), "incidents", len(incidents), "route", c.Route,
-		"to_annals", d.annals.Enabled(), "to_orrery", d.orrery.Pushes())
+		"unstated", unstated, "to_annals", d.annals.Enabled(), "to_orrery", d.orrery.Pushes() && !unstated)
 	d.alertOnWatch(ctx, c, sights, incidents)
 	return nil
 }
@@ -432,6 +470,9 @@ func (d *Desk) alertOnWatch(ctx context.Context, c incident.Change, sights []cha
 	}
 	name := c.Name()
 	switch {
+	case c.Kind == incident.ChangeKindUnstated:
+		// The gate never saw it, so nothing it did is a miss of the gate's; an incident shows it beside the gated changes.
+		d.log.InfoContext(ctx, "unstated change watched", "change", c.ID, "harm", harm, "incidents", len(incidents))
 	case len(incidents) > 0:
 		d.metrics.Watch(ctx, "missed")
 		d.log.WarnContext(ctx, "change missed: an incident was joined to it", "change", c.ID, "incidents", len(incidents), "route", c.Route)

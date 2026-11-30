@@ -508,7 +508,7 @@ Changes arrive two ways:
 - `POST /v1/changes`, for anything that can post JSON. Its decoder is
   strict: a field the contract does not name is refused, so a caller
   learns at once that a field it sends goes nowhere.
-- `POST /v1/change-events`, the suite's five change events (platformkit's
+- `POST /v1/change-events`, the suite's change events (platformkit's
   `change` package and its JSON Schema). Each is decoded strictly with
   `change.Decode` and checked with the contract and the estate's effect
   kinds. Its `sender` is the token's name, as an event's producer is. An
@@ -525,6 +525,12 @@ Changes arrive two ways:
   sender can split the batch to find it. Only a token issued on
   **Machines** may send events; a personal token or the shared secret is a
   403.
+- A `change.written` event is a write an activity log recorded
+  (ORC-6006). One a gated change made names that change in its `of` and
+  attaches to it like any later event. One that names none is a change
+  nobody stated, kept as a change of its own of kind `unstated`, on the
+  thing it touched, by whoever the log says made it, with no statement.
+  An incident shows it beside the gated changes.
 
 An incident is **joined** to a change by catalog entity. An incident on a
 service is on the Orrery workload its namespace resolved to, and on every
@@ -558,6 +564,17 @@ ran: `change.ended` with outcome `ok`, or `failed`, since a failed apply
 may have changed part of what it touched. A change refused before it ran,
 or one that states no effect of a watched kind, starts no watch; the log
 says which.
+
+A change nobody stated (a `change.written` that names no change) is
+watched like a gated one, from the moment of the write. Nothing says which
+effect to expect, so it watches each thing it touched, and each thing that
+leans on it, for every disruption kind the estate knows, by the path
+`unknown`, over the longest window among them. Incidents join it the same
+way. Its `change.observed` names the write (`of.event` is
+`change.written`) and carries no digest. It is never a miss, since the
+gate never saw it; the alert for a change with no watch holds for it as
+for any change. A write that touched no thing the catalog holds has
+nothing to watch.
 
 - **What it watches.** Each subject of each disruption effect, and each
   thing that leans on it (the catalog's relations, as `leans_on` names
@@ -831,9 +848,10 @@ walking the catalog's relations to see what leans on what (Changes);
 when it is unset, the push token is used for reads as well. The calls go through
 platformkit's `orrery` client, one per token.
 
-The watch posts each `change.observed` to the hub's
+The watch posts each `change.observed` of a stated change to the hub's
 `POST /v1/ingest/change-events` with the push token, so the catalog keeps
-each thing's proof beside it.
+each thing's proof beside it. A change nobody stated earns no proof, so its
+verdict goes to Annals alone.
 
 The app does not describe itself to the hub. `orrery.yaml` at the
 repository root says what this repository builds: the service

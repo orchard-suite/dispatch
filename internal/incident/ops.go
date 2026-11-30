@@ -191,6 +191,10 @@ func (c Change) Touches(entities []change.Ref) bool {
 	return false
 }
 
+// ChangeKindUnstated is a change nobody stated: a write an activity log
+// recorded that no gated change made (ORC-6006).
+const ChangeKindUnstated = "unstated"
+
 var changeKind = regexp.MustCompile(`^[a-z][a-z0-9_]{0,30}$`)
 
 // ValidChangeKind says whether s names a kind of change, such as deploy.

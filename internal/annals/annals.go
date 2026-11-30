@@ -221,7 +221,8 @@ func clip(s string, n int) string {
 }
 
 // Observed is Annals's record of what the watch saw of one change: about
-// the change its stated event names, caused by that event, with each
+// the change its stated event names, or the write of a change nobody
+// stated, caused by that event, with each
 // sight as an effect and its verdict, and each joined incident as an item.
 func Observed(o *change.Observed) kit.Event {
 	of := *o.Of
@@ -234,9 +235,15 @@ func Observed(o *change.Observed) kit.Event {
 			Target:  kit.Target{System: of.Sender, Kind: "change", ID: clip(of.Key, kit.MaxShort)},
 			Outcome: "ok",
 		},
-		Change: &kit.Change{AfterHash: o.Digest},
 		Cause:  clip(of.Key, kit.MaxShort),
 		Labels: map[string]string{"watch": clip(o.Watch.Name+" "+o.Watch.Version, kit.MaxLabelLen)},
+	}
+	// A change nobody stated has no statement, so its verdict carries no digest, and earns no proof.
+	if o.Digest != "" {
+		ev.Change = &kit.Change{AfterHash: o.Digest}
+	}
+	if of.Event == change.EventWritten {
+		ev.Labels["unstated"] = "true"
 	}
 	if of.Sender != Source {
 		ev.CauseSource = of.Sender

@@ -67,7 +67,10 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   subjects is the routing document's (`settings.changes.watch`), never
   code.
   `internal/desk/watch.go` starts a watch when a change is stated and
-  ended and ran, closes it when its window passes (`WatchChanges`, driven
+  ended and ran, or at once on a change nobody stated (`keepUnstated` in
+  `changes.go`: a `change.written` with no `of`, kept as a change of kind
+  `unstated` and watched for every disruption kind, its verdict to Annals
+  alone, never a miss; ORC-6006), closes it when its window passes (`WatchChanges`, driven
   by `Watch`), joins incidents, raises `ChangeMissed` and
   `ChangeUnwatched`, and hands each `change.observed` on.
   `internal/store/watches.go` is their rows.

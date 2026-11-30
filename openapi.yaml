@@ -678,7 +678,10 @@ paths:
         already is a repeat. A change.stated event makes a change keyed to
         the statement's things, carrying its effects; change.routed,
         change.decided, change.ended, and change.observed attach to it by
-        their of, whichever comes first. One refused event refuses the whole
+        their of, whichever comes first. A change.written event that names
+        no change is a change nobody stated, kept as a change of its own of
+        kind unstated and watched at once for every disruption kind; one
+        that names a change attaches to it. One refused event refuses the whole
         batch, so a sender can split it to find the one. Only a token the
         desk issued for a producer is taken: never a personal token or the
         shared secret.

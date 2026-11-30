@@ -275,6 +275,10 @@ func (d *Desk) TakeChangeEvents(ctx context.Context, producer string, raws []jso
 			digests[self] = h.Digest
 			continue
 		}
+		if h.Of == nil {
+			// A write nobody stated is a change of its own, with no digest to hold it to.
+			continue
+		}
 		want, ok := digests[*h.Of]
 		if !ok {
 			if c, err := d.Store.ChangeByRecord(ctx, d.Store.DB(), *h.Of); err == nil && c.Digest != "" {
@@ -355,6 +359,9 @@ func (d *Desk) refuseEvent(ctx context.Context, producer string, i int, reason, 
 func (d *Desk) keepChangeEvent(ctx context.Context, tx *sql.Tx, producer string, k keptEvent, kinds *change.Kinds, now time.Time) (int64, error) {
 	h := k.head
 	row := store.ChangeEvent{Event: h.Event, Sender: h.Sender, Key: h.Key, Of: h.Of, At: h.At, Body: k.raw}
+	if w, ok := k.ev.(*change.Written); ok && w.Unstated() {
+		return d.keepUnstated(ctx, tx, producer, row, w, kinds, now)
+	}
 	stated, ok := k.ev.(*change.Stated)
 	if !ok {
 		c, err := d.Store.ChangeByRecord(ctx, tx, *h.Of)
@@ -440,4 +447,53 @@ func (d *Desk) applyChangeEvent(ctx context.Context, tx *sql.Tx, id int64, ev ch
 		return d.Store.EndChange(ctx, tx, id, e.Outcome, e.At)
 	}
 	return nil
+}
+
+// keepUnstated keeps a write nobody stated as a change of its own: on the
+// thing it touched, with no statement, its effects unknown (ORC-6006). The
+// watch starts at once, from the write, for every disruption kind over the
+// longest window among them, since nothing says which to expect. A write
+// that resolved to no thing has nothing to watch.
+func (d *Desk) keepUnstated(ctx context.Context, tx *sql.Tx, producer string, row store.ChangeEvent, w *change.Written, kinds *change.Kinds, now time.Time) (int64, error) {
+	self := change.EventRef{Sender: w.Sender, Key: w.Key}
+	var things []change.Ref
+	on := w.Resource
+	if w.Thing != nil {
+		things = []change.Ref{*w.Thing}
+		on = w.Thing.Blueprint + ":" + w.Thing.Key
+	}
+	title := w.Operation + " on " + on
+	if len(title) > 300 {
+		title = title[:300]
+	}
+	id, err := d.Store.InsertChange(ctx, tx, incident.Change{
+		Producer: producer, Things: things, Kind: incident.ChangeKindUnstated, Title: title, By: w.Actor.ID, At: w.At, Record: &self,
+	})
+	if err != nil {
+		return 0, err
+	}
+	row.ChangeID = id
+	if err := d.Store.InsertChangeEvent(ctx, tx, row, now); err != nil {
+		return 0, err
+	}
+	window := longestKind(kinds)
+	switch {
+	case len(things) == 0:
+		d.metrics.Watch(ctx, "skipped")
+		d.log.InfoContext(ctx, "unstated change kept, not watched: it touched no thing the catalog holds", "change", id, "resource", w.Resource, "operation", w.Operation, "log", w.Log.Kind)
+		return id, nil
+	case window == 0:
+		d.metrics.Watch(ctx, "skipped")
+		d.log.InfoContext(ctx, "unstated change kept, not watched: no disruption kind has a watch", "change", id)
+		return id, nil
+	}
+	started, err := d.Store.StartWatch(ctx, tx, id, w.At, w.At.Add(window), now)
+	if err != nil {
+		return 0, err
+	}
+	if started {
+		d.metrics.Watch(ctx, "started")
+	}
+	d.log.InfoContext(ctx, "unstated change kept and watched", "change", id, "thing", on, "operation", w.Operation, "log", w.Log.Kind, "applier", w.Applier, "from", w.At, "window", window.String())
+	return id, nil
 }

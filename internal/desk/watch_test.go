@@ -597,3 +597,96 @@ func TestTheWatchReadsOnlyTheQueriesWhoseWhereTheSubjectMatches(t *testing.T) {
 		}
 	}
 }
+
+// A write nobody stated is a change of its own, watched at once for every
+// disruption kind over the longest window, joined to incidents as any
+// change is, never a miss, and its verdict names the write and goes to
+// Annals alone, since it earns no proof.
+func TestAnUnstatedChangeIsWatchedForEveryKind(t *testing.T) {
+	ctx := context.Background()
+	hub := hubFor(t, [3]string{"k8s_workload:home/shop/shop", "workload", "sw_workload:shop"})
+	mem := signals.NewMemory()
+	mem.Set(shopRestarts, 0)
+	d := watchDesk(t, filepath.Join(t.TempDir(), "d.db"), hub.URL, mem, nil)
+	watchSettings(t, d, signals.Signal{Blueprint: "k8s_workload", Signal: "restarts", Kinds: []string{"stops"}, Store: "prom", Query: restarts})
+	at := d.Now()
+	if _, err := d.TakeChangeEvents(ctx, "orrery", changetest.Raws(changetest.Written("orrery", "write:cloud:w1", shopPods, at, nil))); err != nil {
+		t.Fatal(err)
+	}
+	c, err := d.Store.ChangeByRecord(ctx, d.Store.DB(), change.EventRef{Sender: "orrery", Key: "write:cloud:w1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Kind != incident.ChangeKindUnstated || c.By != "user@example.com" || c.Digest != "" || !c.Touches([]change.Ref{shopPods}) {
+		t.Fatalf("the unstated change: %+v", c)
+	}
+	if c.Watch == nil || !c.Watch.From.Equal(at) || !c.Watch.Due.Equal(at.Add(2*time.Hour)) {
+		t.Fatalf("watched from the write over the longest window: %+v", c.Watch)
+	}
+
+	advance(d, 10*time.Minute)
+	on, err := d.Open(ctx, OpenRequest{Title: "shop is slow", Service: "shop", Severity: incident.Critical}, incident.SourceAPI, incident.System("ci"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	on.Workload = "shop"
+	if err := d.Store.Update(ctx, d.Store.DB(), on); err != nil {
+		t.Fatal(err)
+	}
+	near, err := d.ChangesNear(ctx, on)
+	if err != nil || len(near) != 1 || near[0].Kind != incident.ChangeKindUnstated {
+		t.Errorf("the incident shows the unstated change: %+v %v", near, err)
+	}
+	advance(d, 2*time.Hour)
+	d.WatchChanges(ctx)
+	c, _ = d.Store.ChangeByRecord(ctx, d.Store.DB(), change.EventRef{Sender: "orrery", Key: "write:cloud:w1"})
+	w := c.Watch
+	kinds := map[string]string{}
+	for _, s := range w.Sights {
+		if s.Subject == shopPods {
+			kinds[s.Kind] = s.Verdict
+		}
+	}
+	if w.State != incident.WatchDone || kinds["stops"] != change.VerdictClean || kinds["cuts"] != change.VerdictBlind || len(w.Incidents) != 1 {
+		t.Errorf("every disruption kind seen, blind where it could not look, the incident joined: %+v", w)
+	}
+	for _, s := range w.Sends {
+		if s.Target == SendOrrery {
+			t.Errorf("an unstated change's verdict is never laid on safe paths: %+v", w.Sends)
+		}
+	}
+	var body []byte
+	if err := d.Store.DB().QueryRow(`SELECT body FROM change_events WHERE event = ?`, change.EventObserved).Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	ev, err := change.Decode(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs := ev.(*change.Observed)
+	if obs.Of.Event != change.EventWritten || obs.Of.Key != "write:cloud:w1" || obs.Digest != "" || obs.Validate(nil) != nil {
+		t.Errorf("the verdict names the write: %+v", obs.Header)
+	}
+	if alerts := alertsRaised(t, d, 0); len(alerts) != 0 {
+		t.Errorf("an unstated change is never a miss: %v", alerts)
+	}
+}
+
+// A write a gated run made is kept with that run's change, and starts no
+// change of its own.
+func TestAMatchedWriteIsItsRunsChange(t *testing.T) {
+	ctx := context.Background()
+	d := watchDesk(t, filepath.Join(t.TempDir(), "d.db"), hubFor(t).URL, signals.NewMemory(), nil)
+	c := changetest.New("orrery", "run-9", []change.Ref{shopPods}, changetest.Stops(shopPods))
+	at := d.Now()
+	if _, err := d.TakeChangeEvents(ctx, "orrery", changetest.Raws(c.Stated(at), changetest.Written("orrery", "write:cloud:w2", shopPods, at, &c))); err != nil {
+		t.Fatal(err)
+	}
+	got := watchOf(t, d, "run-9")
+	if len(got.Events) != 2 || got.Events[1].Event != change.EventWritten {
+		t.Errorf("the write is the run's: %+v", got.Events)
+	}
+	if _, err := d.Store.ChangeByRecord(ctx, d.Store.DB(), change.EventRef{Sender: "orrery", Key: "write:cloud:w2"}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a matched write makes no change of its own: %v", err)
+	}
+}
