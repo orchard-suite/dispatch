@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.6.1](https://github.com/orchard-suite/dispatch/compare/v1.6.0...v1.6.1) (2026-11-30)
+
+### Bug Fixes
+
+* **dispatch:** take writes from a source id with an @ ([0bd6bd4](https://github.com/orchard-suite/dispatch/commit/0bd6bd4cf93a068a3bf242c622df4daa05742683))
+
 ## [1.6.0](https://github.com/orchard-suite/dispatch/compare/v1.5.1...v1.6.0) (2026-11-30)
 
 ### Features
