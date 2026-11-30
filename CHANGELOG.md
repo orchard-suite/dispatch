@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.5.1](https://github.com/orchard-suite/dispatch/compare/v1.5.0...v1.5.1) (2026-11-30)
+
+### Bug Fixes
+
+* **dispatch:** release through the pipeline kit ([3f2ba6d](https://github.com/orchard-suite/dispatch/commit/3f2ba6d03a466de9dd1412156be7021e7ecfb699))
+
 ## [1.5.0](https://github.com/orchard-suite/dispatch/compare/v1.4.0...v1.5.0) (2026-11-29)
 
 ### Features
