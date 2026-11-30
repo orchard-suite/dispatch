@@ -41,6 +41,8 @@ github.com/orchard-suite/platformkit/v3 v3.6.0 h1:n1Cjf3a3Lbx7MeFWd4v72cE9BW1Djp
 github.com/orchard-suite/platformkit/v3 v3.6.0/go.mod h1:fRGBwW/8j1FdGc3q7eCGb1Afm/a72og3i7Ig6FnpkBc=
 github.com/orchard-suite/platformkit/v3 v3.11.1 h1:VAiUXZz5hXtPY1izBxCxZ4D6vMLaCnFjGu0nI3lANRw=
 github.com/orchard-suite/platformkit/v3 v3.11.1/go.mod h1:fRGBwW/8j1FdGc3q7eCGb1Afm/a72og3i7Ig6FnpkBc=
+github.com/orchard-suite/platformkit/v3 v3.11.3 h1:x9OSzCcHwE51dZ4AtB1nmansFYgPAshBjVuXuGOhOoQ=
+github.com/orchard-suite/platformkit/v3 v3.11.3/go.mod h1:fRGBwW/8j1FdGc3q7eCGb1Afm/a72og3i7Ig6FnpkBc=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=

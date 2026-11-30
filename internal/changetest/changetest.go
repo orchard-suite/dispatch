@@ -127,7 +127,7 @@ func Written(sender, key string, thing change.Ref, at time.Time, of *Change) []b
 	}
 	return raw(&change.Written{
 		Header:    h,
-		Log:       change.Log{Kind: "azure-activity", Name: "cloud-activity", Ref: key},
+		Log:       change.Log{Kind: "azure-activity", Name: "cloud-activity@acme", Ref: key},
 		Actor:     change.Actor{Kind: change.ActorPerson, ID: "user@example.com"},
 		Resource:  "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/shop/providers/Microsoft.Web/sites/shop",
 		Thing:     &thing,
