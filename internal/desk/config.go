@@ -307,7 +307,7 @@ func (d *Desk) checkSettings(ctx context.Context, s config.Settings) (*settingsC
 	if s.Public == nil {
 		s.Public = map[string]string{}
 	}
-	st.PublicComponents, st.UpdateTemplates, st.IssueRepos = s.Public, s.Templates, s.IssueRepos
+	st.PublicComponents, st.UpdateTemplates = s.Public, s.Templates
 	st.Zone, st.PersonPages, st.ServicePages = s.Zone, s.PersonPages, s.ServicePages
 	st.Leaning, st.Kinds, st.Watch = incident.Leaning{}, nil, signals.Settings{}
 	if c := s.Changes; c != nil {
@@ -339,7 +339,7 @@ func (d *Desk) Export(ctx context.Context) (config.Document, error) {
 	doc.Settings = &config.Settings{GroupingMinutes: int(st.GroupingWindow / time.Minute), AutoResolveInfo: st.AutoResolveInfo,
 		QuietResolveHours: int(st.QuietResolve / time.Hour),
 		Rules:             incident.FormatRules(st.Rules), Routes: incident.FormatRoutes(st.Routes), StatusTitle: st.StatusTitle, Public: st.PublicComponents,
-		Templates: st.UpdateTemplates, IssueRepos: st.IssueRepos, Zone: st.Zone, PersonPages: st.PersonPages, ServicePages: st.ServicePages}
+		Templates: st.UpdateTemplates, Zone: st.Zone, PersonPages: st.PersonPages, ServicePages: st.ServicePages}
 	if len(st.Leaning.Relations) > 0 || st.Leaning.Depth > 0 || len(st.Kinds) > 0 || len(st.Watch.Stores) > 0 || len(st.Watch.Queries) > 0 {
 		doc.Settings.Changes = &config.Changes{LeansOn: st.Leaning.Relations, Depth: st.Leaning.Depth, Kinds: config.FromKinds(st.Kinds)}
 		if len(st.Watch.Stores) > 0 || len(st.Watch.Queries) > 0 {

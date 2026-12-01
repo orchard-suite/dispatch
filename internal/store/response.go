@@ -145,27 +145,21 @@ func (s *Store) Followers(ctx context.Context) ([]Follower, error) {
 	return out, rows.Err()
 }
 
-// SetIssue keeps the issue that tracks an action item.
-func (s *Store) SetIssue(ctx context.Context, id int64, url string) error {
-	return s.affected(s.db.ExecContext(ctx, `UPDATE action_items SET issue_url = ? WHERE id = ?`, url, id))
+// SetWork keeps the Vantage item that tracks an action item; it no
+// longer waits to open.
+func (s *Store) SetWork(ctx context.Context, id int64, key, url string) error {
+	return s.affected(s.db.ExecContext(ctx, `UPDATE action_items SET work_item = ?, work_url = ?, work_wanted = 0 WHERE id = ?`, key, url, id))
 }
 
-// OpenIssues lists action items not done that have an issue.
-func (s *Store) OpenIssues(ctx context.Context) ([]incident.ActionItem, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, incident_id, text, issue_url FROM action_items WHERE done = 0 AND issue_url <> '' ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []incident.ActionItem
-	for rows.Next() {
-		var a incident.ActionItem
-		if err := rows.Scan(&a.ID, &a.IncidentID, &a.Text, &a.IssueURL); err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, rows.Err()
+// WorkToOpen lists the action items not done that wait for their Vantage
+// item to open.
+func (s *Store) WorkToOpen(ctx context.Context) ([]incident.ActionItem, error) {
+	return s.actionItems(ctx, `done = 0 AND work_wanted = 1 AND work_item = ''`)
+}
+
+// OpenWork lists the action items not done that a Vantage item tracks.
+func (s *Store) OpenWork(ctx context.Context) ([]incident.ActionItem, error) {
+	return s.actionItems(ctx, `done = 0 AND work_item <> ''`)
 }
 
 // SetTeamsChannel keeps an incident's Teams channel, "team-id/channel-id".

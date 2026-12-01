@@ -2,15 +2,11 @@ package desk
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/orchard-suite/dispatch/internal/github"
 	"github.com/orchard-suite/dispatch/internal/incident"
 	"github.com/orchard-suite/dispatch/internal/notice"
 )
@@ -84,63 +80,6 @@ func TestFollowersHearOfPublicIncidentsOnly(t *testing.T) {
 		if x.Event.Kind != "status.updated" || !strings.Contains(x.Event.Links[1].URL, "/unsubscribe?token="+token) {
 			t.Errorf("update %+v", x.Event)
 		}
-	}
-}
-
-func TestAnActionItemOpensAnIssueAndClosesWithIt(t *testing.T) {
-	d := newDesk(t)
-	ctx := context.Background()
-	var mu sync.Mutex
-	state := "open"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/repos/example/shop/issues":
-			var in map[string]string
-			json.NewDecoder(r.Body).Decode(&in)
-			if in["title"] != "Add a cache alert" {
-				w.WriteHeader(400)
-				return
-			}
-			w.WriteHeader(201)
-			w.Write([]byte(`{"html_url":"https://github.com/example/shop/issues/7"}`))
-		case r.URL.Path == "/repos/example/shop/issues/7":
-			w.Write([]byte(`{"state":"` + state + `"}`))
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	defer srv.Close()
-	gh := github.New("t")
-	gh.UseAPI(srv.URL, srv.Client())
-	d.UseIssues(gh)
-	settings, _ := d.Store.Settings(ctx)
-	settings.IssueRepos = map[string]string{"shop": "example/shop"}
-	d.Store.SaveSettings(ctx, settings)
-	inc, _ := d.Open(ctx, OpenRequest{Title: "Checkout slow", Service: "shop"}, incident.SourceDesk, incident.Person("a@example.com"))
-	if err := d.AddAction(ctx, inc.ID, "Add a cache alert", "a@example.com", "a@example.com"); err != nil {
-		t.Fatal(err)
-	}
-	var items []incident.ActionItem
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		if items, _ = d.Store.ActionItems(ctx, inc.ID); len(items) == 1 && items[0].IssueURL != "" {
-			break
-		}
-	}
-	if len(items) != 1 || items[0].IssueURL != "https://github.com/example/shop/issues/7" {
-		t.Fatalf("items %+v", items)
-	}
-	d.SyncIssues(ctx)
-	if items, _ = d.Store.ActionItems(ctx, inc.ID); items[0].Done {
-		t.Fatal("done while the issue is open")
-	}
-	mu.Lock()
-	state = "closed"
-	mu.Unlock()
-	d.SyncIssues(ctx)
-	if items, _ = d.Store.ActionItems(ctx, inc.ID); !items[0].Done {
-		t.Error("the closed issue ticks it off")
 	}
 }
 

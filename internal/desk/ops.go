@@ -116,7 +116,7 @@ func (d *Desk) Watch(ctx context.Context) {
 		d.WatchSchedules(ctx)
 		d.Remind(ctx)
 		if time.Since(lastSync) > 10*time.Minute {
-			d.SyncIssues(ctx)
+			d.SyncWork(ctx)
 			d.CheckBudgets(ctx)
 			d.ResolveQuiet(ctx)
 			lastSync = time.Now()

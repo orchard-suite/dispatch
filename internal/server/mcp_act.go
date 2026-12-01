@@ -147,7 +147,7 @@ func (s *Server) mcpActs(server *mcp.Server) {
 			}
 			return s.detail(ctx, a.ID, s.desk.SavePostmortem(ctx, a.ID, a.Body, p))
 		})
-	act(server, "add_action_item", "Add an action item to an incident. It opens an issue when the desk tracks them.",
+	act(server, "add_action_item", "Add an action item to an incident. It opens as a Vantage item in its program's work kind when the desk tracks them.",
 		func(ctx context.Context, p string, a addActionArgs) (any, error) {
 			return s.detail(ctx, a.ID, s.desk.AddAction(ctx, a.ID, a.Text, person(p, a.Owner), p))
 		})

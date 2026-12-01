@@ -37,9 +37,6 @@ type Settings struct {
 	// UpdateTemplates start a status update, by severity; {title},
 	// {service}, and {state} are filled in.
 	UpdateTemplates map[string]string `json:"update_templates,omitempty"`
-	// IssueRepos is where an action item's issue opens, by service, as
-	// owner/repo; "*" is every other service.
-	IssueRepos map[string]string `json:"issue_repos,omitempty"`
 	// Zone is the desk's time zone, for what counts as night: 22:00 to
 	// 07:00 there.
 	Zone string `json:"zone,omitempty"`

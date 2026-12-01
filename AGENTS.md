@@ -157,8 +157,8 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   secret in the path, checked against its hash, since calendar apps send
   no bearer token.
 - `internal/desk/response.go` is running an incident: roles, merges,
-  links, status updates and followers, action items' issues
-  (`internal/github`), and rooms. `internal/server/rooms.go` opens a
+  links, status updates and followers, action items' Vantage items
+  (`internal/vantage`), and rooms. `internal/server/rooms.go` opens a
   room as a Teams channel through Graph, signed in as the bot's app.
 - `internal/assist` is the assistant, asking Claude through the Ion
   engine's `ion prompt` (the image carries the engine and the Claude Code
@@ -260,6 +260,10 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   environment, never in a row or a log.
   Keep both locks: Ion's permissions that dispatch writes, and the Claude
   Code deny list in the managed settings (README, The assistant).
+- An action item's Vantage item opens where the hub's scope tree says
+  the program keeps its work, read each time. Never keep a copy of that
+  map here, and never open the work anywhere else when the program names
+  no work kind: say so on the incident.
 - A token acts as a person only when it was made for that person on Me;
   the MCP tools that act need such a token.
 - dispatch ships no app. A person is reached only through apps they

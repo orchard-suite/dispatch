@@ -465,6 +465,36 @@ func (c *Client) Facts(ctx context.Context, ref change.Ref) (Facts, error) {
 	return f, err
 }
 
+// WorkloadNamed is the workload whose catalog key is name, or "" when the
+// catalog holds none by that key or cannot be read.
+func (c *Client) WorkloadNamed(ctx context.Context, name string) string {
+	if !c.Resolves() || name == "" {
+		return ""
+	}
+	if _, err := c.Facts(ctx, WorkloadRef(name)); err != nil {
+		if !errors.Is(err, ErrUnknown) {
+			c.log.WarnContext(ctx, "orrery workload lookup failed", "workload", name, "error", err)
+		}
+		return ""
+	}
+	return name
+}
+
+// Program is the scope id, such as program:shop, of the program a
+// workload's catalog entry names, or "" when it names none.
+func (c *Client) Program(ctx context.Context, workload string) (string, error) {
+	f, err := c.Facts(ctx, WorkloadRef(workload))
+	if err != nil {
+		return "", err
+	}
+	for _, r := range f.Relations["program"] {
+		if r.Key != "" {
+			return r.Blueprint + ":" + r.Key, nil
+		}
+	}
+	return "", nil
+}
+
 // ErrUnknown is an entity the catalog does not hold.
 var ErrUnknown = errors.New("orrery: the catalog holds no such entity")
 

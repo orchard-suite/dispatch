@@ -178,7 +178,7 @@ func ruleCounts(labels []map[string]string, rules []incident.Rule) []int {
 // savedSay is what a place says after a list or form was saved.
 var savedSay = map[string]string{
 	"routes": "Routes saved.", "rules": "Mapping rules saved.", "components": "Public components saved.",
-	"templates": "Templates saved.", "repos": "Repositories saved.", "general": "Settings saved.", "status": "Status page saved.",
+	"templates": "Templates saved.", "general": "Settings saved.", "status": "Status page saved.",
 	"window": "Window saved.", "heartbeat": "Heartbeat saved.", "token": "Token revoked.",
 }
 
@@ -266,7 +266,6 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, status i
 			return
 		}
 		data["Tokens"], data["Windows"], data["Heartbeats"] = tokens, windows, beats
-		data["Repos"] = pairRows("repos", settings.IssueRepos)
 		data["PublicURL"], data["SharedSecret"] = s.cfg.PublicURL, s.cfg.AlertmanagerToken != ""
 		data["Fresh"], data["FreshName"] = fresh, freshName
 	}

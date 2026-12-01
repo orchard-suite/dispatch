@@ -25,7 +25,6 @@ import (
 	"github.com/orchard-suite/dispatch/internal/desk"
 	"github.com/orchard-suite/dispatch/internal/discord"
 	"github.com/orchard-suite/dispatch/internal/entra"
-	"github.com/orchard-suite/dispatch/internal/github"
 	"github.com/orchard-suite/dispatch/internal/incident"
 	"github.com/orchard-suite/dispatch/internal/mail"
 	"github.com/orchard-suite/dispatch/internal/metrics"
@@ -39,6 +38,7 @@ import (
 	"github.com/orchard-suite/dispatch/internal/sms"
 	"github.com/orchard-suite/dispatch/internal/store"
 	"github.com/orchard-suite/dispatch/internal/teams"
+	"github.com/orchard-suite/dispatch/internal/vantage"
 )
 
 // version is set at build time from VERSION.
@@ -165,8 +165,14 @@ func run(log *slog.Logger) error {
 	// has one; without it every Cloudflare store is blind.
 	opener.UseCloudflare(os.Getenv("WATCH_CLOUDFLARE_TOKEN"))
 	d.UseSignals(opener)
-	if token := os.Getenv("GITHUB_TOKEN"); token != "" {
-		d.UseIssues(github.New(token))
+	// Action items open as Vantage items in the work kind of their
+	// workload's program: the catalog names the program, the hub's scope
+	// tree its workspace and kind.
+	if work := vantage.New(os.Getenv("VANTAGE_URL"), os.Getenv("VANTAGE_TOKEN")); work != nil {
+		d.UseWork(work, catalog)
+		log.Info("action items open in Vantage", "catalog_reads", catalog.Resolves())
+	} else {
+		log.Info("action items open nowhere: set VANTAGE_URL and VANTAGE_TOKEN to open them in Vantage")
 	}
 	if backend := os.Getenv("ASSIST_BACKEND"); backend != "" {
 		// The assistant's data tools are the read tools the hub lends its
