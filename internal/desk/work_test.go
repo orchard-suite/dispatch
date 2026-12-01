@@ -61,6 +61,13 @@ func (h *workHub) vantage(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPut && r.URL.Path == "/api/v1/items":
 		var in map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&in)
+		// The hub refuses an item write without a key that makes a second
+		// send land once.
+		if r.Header.Get("Idempotency-Key") != in["ref"] {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "every write to an item carries an Idempotency-Key header"})
+			return
+		}
 		for i, o := range h.opened {
 			if o["ref"] == in["ref"] {
 				_ = json.NewEncoder(w).Encode(map[string]any{"status": "repeat", "key": keyOf(in["kind"], i)})

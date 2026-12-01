@@ -73,7 +73,9 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("Vantage answered %d: %s", e.Status, e.Message)
 }
 
-func (c *Client) call(ctx context.Context, method, path string, in, out any) error {
+// call sends one request. A write names key, which the hub keeps so the
+// same write sent twice lands once.
+func (c *Client) call(ctx context.Context, method, path, key string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		raw, err := json.Marshal(in)
@@ -90,6 +92,9 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	req.Header.Set("Accept", "application/json")
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
 	}
 	res, err := c.client.Do(req)
 	if err != nil {
@@ -126,7 +131,7 @@ func (c *Client) Place(ctx context.Context, program string) (Place, error) {
 	var got struct {
 		Text string `json:"text"`
 	}
-	if err := c.call(ctx, http.MethodGet, "/text/read?address="+url.QueryEscape("scopes/"+program), nil, &got); err != nil {
+	if err := c.call(ctx, http.MethodGet, "/text/read?address="+url.QueryEscape("scopes/"+program), "", nil, &got); err != nil {
 		return Place{}, err
 	}
 	front, ok := frontMatter(got.Text)
@@ -161,7 +166,7 @@ func (c *Client) Open(ctx context.Context, p Place, ref, title, body string) (It
 		Key string `json:"key"`
 	}
 	in := map[string]any{"kind": p.Kind, "ref": ref, "title": title, "body": body, "scope": p.Program}
-	if err := c.call(ctx, http.MethodPut, "/items", in, &got); err != nil {
+	if err := c.call(ctx, http.MethodPut, "/items", ref, in, &got); err != nil {
 		return Item{}, err
 	}
 	if got.Key == "" {
@@ -188,7 +193,7 @@ func (c *Client) Done(ctx context.Context, keys []string) (map[string]bool, erro
 			} `json:"items"`
 		}
 		q := url.Values{"keys": {strings.Join(batch, ",")}, "fields": {"key,class"}}
-		if err := c.call(ctx, http.MethodGet, "/items?"+q.Encode(), nil, &got); err != nil {
+		if err := c.call(ctx, http.MethodGet, "/items?"+q.Encode(), "", nil, &got); err != nil {
 			return out, err
 		}
 		for _, it := range got.Items {
