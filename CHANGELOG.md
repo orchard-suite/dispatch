@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.0](https://github.com/orchard-suite/dispatch/compare/v1.6.1...v2.0.0) (2026-12-01)
+
+### ⚠ BREAKING CHANGES
+
+* **dispatch:** open action items in vantage ([deb2a03](https://github.com/orchard-suite/dispatch/commit/deb2a03f0554b216abdcdebb6a4fa5176a5d5d6b))
+
+### Features
+
+* **dispatch:** open action items in vantage ([deb2a03](https://github.com/orchard-suite/dispatch/commit/deb2a03f0554b216abdcdebb6a4fa5176a5d5d6b))
+
 ## [1.6.1](https://github.com/orchard-suite/dispatch/compare/v1.6.0...v1.6.1) (2026-11-30)
 
 ### Bug Fixes
