@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.1](https://github.com/orchard-suite/dispatch/compare/v2.0.0...v2.0.1) (2026-12-01)
+
+### Bug Fixes
+
+* **dispatch:** send the hub a key on item writes ([5554388](https://github.com/orchard-suite/dispatch/commit/5554388843e5f5f94b3736a46ec33b9a87823030))
+
 ## [2.0.0](https://github.com/orchard-suite/dispatch/compare/v1.6.1...v2.0.0) (2026-12-01)
 
 ### ⚠ BREAKING CHANGES
