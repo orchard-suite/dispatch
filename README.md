@@ -162,7 +162,7 @@ More sheet.
   it caught in seven days, and the mapping rules), **Status settings**
   (`/settings/status`: the status page's title, components, and update
   templates), and **Machines** (`/settings/machines`: API tokens,
-  maintenance windows, heartbeats, and issue repositories).
+  maintenance windows, and heartbeats).
 
 Pages update themselves: the desk holds a server-sent event stream
 (`GET /live`) that says when anything a page shows changed, and the page
@@ -447,9 +447,19 @@ Events also reach people, by email and in Teams.
   Entra app (which needs Graph's `Channel.Create` application
   permission), and its state changes and notes post there as the bot. Any
   incident gets one from its page.
-- An **action item** opens an issue, with `GITHUB_TOKEN` set, in the
-  repository Machines gives its incident's service, and is ticked off
-  when the issue closes.
+- An **action item** opens as an item in Vantage, with `VANTAGE_URL` and
+  `VANTAGE_TOKEN` set, and is ticked off when that item is done. The
+  catalog names the program of the incident's workload; the hub's scope
+  tree names the workspace that keeps the program's work and its work
+  kind, read each time, never copied here. The program's own workspaces
+  come first, then those that serve it. The item serves the program,
+  carries the desk's own key for the action item, so it never opens
+  twice, and links back to the incident. The incident's timeline says
+  where it opened, or why not: no catalog workload, no program, or a
+  program with no workspace that names a work kind. The desk tries again
+  every ten minutes and opens it once the hub has somewhere to put it.
+  An incident opened on the desk takes the workload whose catalog key is
+  its service.
 - **Interruption budgets** (General settings): a person past their pages in
   seven days has notify-weight messages wait for 07:00 in the desk's
   zone, and a service past its pages in seven days is told once a week
@@ -969,7 +979,7 @@ metrics; the rest are the desk's own, in `internal/metrics`:
 | `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` | The Discord application's bot token (a secret) and its public key in hex. Turns on Discord messages, `discord-bot` channels, and `POST /api/discord`; set the application's Interactions Endpoint URL to `PUBLIC_URL/api/discord`. |
 | `STATUS_URL` | The public status page's address, for its followers' links. Following is off without it. |
 | `INCIDENT_TEAM_ID`, `INCIDENT_ROOMS_FROM` | The Teams team incident rooms open in, and the least severity that gets one on its own. Needs the bot. |
-| `GITHUB_TOKEN` | A token that may read and write issues in the repositories Machines names. A secret. Action items open no issues without it. |
+| `VANTAGE_URL`, `VANTAGE_TOKEN` | The Vantage hub action items open in, and an automation token, at the author role, that reaches every workspace where a program keeps its work (a set, or every workspace its maker opens). A secret. Needs the catalog's read token to find each workload's program. Action items open nowhere without them. |
 | `ASSIST_BACKEND` | Turns on the assistant: `claude-code` for a Claude subscription, `api` for an API key. See The assistant. |
 | `ASSIST_MODEL` | The model the assistant asks. Default `claude-opus-5-5`. |
 | `ANTHROPIC_API_KEY` | The API key, with `ASSIST_BACKEND=api`. A secret. |

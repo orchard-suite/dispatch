@@ -356,7 +356,7 @@ button.take:hover { background:var(--crit-w); }
           <input type="hidden" name="back" value="postmortem"><input type="hidden" name="done" value="{{if .Done}}0{{else}}1{{end}}">
           <button type="submit" class="box" aria-label="{{if .Done}}Mark not done{{else}}Mark done{{end}}: {{.Text}}">{{if .Done}}&#10003;{{end}}</button>
         </form>
-        <div class="txt"><span>{{.Text}}</span>{{if .Owner}} <span class="dim small">{{who .Owner}}</span>{{end}}{{if .IssueURL}} <a class="link small" href="{{.IssueURL}}">issue</a>{{end}}</div>
+        <div class="txt"><span>{{.Text}}</span>{{if .Owner}} <span class="dim small">{{who .Owner}}</span>{{end}}{{if .WorkURL}} <a class="link small" href="{{.WorkURL}}">{{or .WorkItem "tracked"}}</a>{{end}}</div>
       </div>{{end}}
     </div>{{end}}</div>
     {{if not .AddFirst}}<button type="button" class="quiet act-open" id="act-open" data-key="I" data-cmd="Add an action item" data-group="Work it" onclick="var f=document.getElementById('act-add');if(!f)return;f.hidden=false;var o=document.getElementById('act-open');if(o)o.hidden=true;f.elements.text.focus()">Add an action item <kbd>I</kbd></button>{{end}}

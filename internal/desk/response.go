@@ -3,13 +3,14 @@ package desk
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	"github.com/orchard-suite/dispatch/internal/github"
 	"github.com/orchard-suite/dispatch/internal/incident"
 	"github.com/orchard-suite/dispatch/internal/notice"
+	"github.com/orchard-suite/dispatch/internal/vantage"
 )
 
 // Rooms opens a chat room for an incident and posts its changes there:
@@ -28,8 +29,16 @@ func (d *Desk) UseRooms(r Rooms, worst incident.Severity) { d.rooms, d.roomsFrom
 // HasRooms says whether the desk opens incident rooms.
 func (d *Desk) HasRooms() bool { return d.rooms != nil }
 
-// UseIssues opens an action item's issue through c.
-func (d *Desk) UseIssues(c *github.Client) { d.issues = c }
+// Programs names the program a catalog workload belongs to, as a scope id
+// such as program:shop, or "" when it names none.
+type Programs interface {
+	Program(ctx context.Context, workload string) (string, error)
+}
+
+// UseWork opens each action item as an item of its program's work kind
+// in Vantage, through c, finding the program through programs, and ticks
+// it off when that item is done.
+func (d *Desk) UseWork(c *vantage.Client, programs Programs) { d.work, d.programs = c, programs }
 
 // UseStatusURL is the public status page's address, for followers' links.
 func (d *Desk) UseStatusURL(u string) { d.statusURL = strings.TrimRight(u, "/") }
@@ -164,61 +173,121 @@ func (d *Desk) tellFollowers(ctx context.Context, inc incident.Incident, what, k
 	}
 }
 
-// openIssue opens the issue that tracks an action item, in the repository
-// the settings give its incident's service.
-func (d *Desk) openIssue(ctx context.Context, inc incident.Incident, item incident.ActionItem) {
-	if d.issues == nil {
-		return
-	}
-	settings, err := d.Store.Settings(ctx)
-	if err != nil {
-		return
-	}
-	repo := settings.IssueRepos[inc.Service]
-	if repo == "" {
-		repo = settings.IssueRepos["*"]
-	}
-	if repo == "" {
+// openWork opens the Vantage item that tracks an action item, in the work
+// kind of the program its incident's workload belongs to, and says on the
+// incident's timeline where it opened or why it did not.
+func (d *Desk) openWork(ctx context.Context, inc incident.Incident, item incident.ActionItem) {
+	if d.work == nil {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
 	go func() {
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		body := fmt.Sprintf("From incident #%d, %s: %s\n\nOwner: %s", inc.ID, inc.Title, d.url(inc), item.Owner)
-		url, err := d.issues.Open(ctx, repo, item.Text, body)
-		if err != nil {
-			d.log.WarnContext(ctx, "action item's issue not opened", "incident", inc.ID, "action", item.ID, "error", err)
-			return
+		if note, _ := d.trackWork(ctx, inc, item); note != "" {
+			d.workNote(ctx, inc.ID, note)
 		}
-		if err := d.Store.SetIssue(ctx, item.ID, url); err != nil {
-			d.log.ErrorContext(ctx, "action item's issue not kept", "action", item.ID, "error", err)
-		}
-		d.log.InfoContext(ctx, "action item's issue opened", "incident", inc.ID, "action", item.ID)
 	}()
 }
 
-// SyncIssues ticks off every action item whose issue was closed.
-func (d *Desk) SyncIssues(ctx context.Context) {
-	if d.issues == nil {
+// trackWork opens an action item's Vantage item. It answers what the
+// incident's timeline should say, where the item opened or why not, and
+// whether it opened.
+func (d *Desk) trackWork(ctx context.Context, inc incident.Incident, item incident.ActionItem) (string, bool) {
+	quoted := fmt.Sprintf("%q", item.Text)
+	if inc.Workload == "" {
+		d.log.InfoContext(ctx, "action item's work not opened", "incident", inc.ID, "action", item.ID, "reason", "no workload")
+		return "Action item " + quoted + " has no Vantage item: the incident's service is on no catalog workload, so its program is unknown.", false
+	}
+	program, err := d.programs.Program(ctx, inc.Workload)
+	if err != nil {
+		d.log.WarnContext(ctx, "action item's program not read", "incident", inc.ID, "action", item.ID, "error", err)
+		return "Action item " + quoted + " has no Vantage item yet: the catalog could not be read (" + err.Error() + "). The desk tries again every ten minutes.", false
+	}
+	if program == "" {
+		d.log.InfoContext(ctx, "action item's work not opened", "incident", inc.ID, "action", item.ID, "reason", "no program")
+		return "Action item " + quoted + " has no Vantage item: the catalog names no program for workload " + inc.Workload + ". The desk opens it once it does.", false
+	}
+	place, err := d.work.Place(ctx, program)
+	var none vantage.NoWorkError
+	if errors.As(err, &none) {
+		d.log.InfoContext(ctx, "action item's work not opened", "incident", inc.ID, "action", item.ID, "reason", "no work kind", "program", program)
+		return "Action item " + quoted + " has no Vantage item: " + none.Error() + ", so it has nowhere to open. The desk opens it once one does.", false
+	}
+	if err != nil {
+		d.log.WarnContext(ctx, "action item's program not placed", "incident", inc.ID, "action", item.ID, "program", program, "error", err)
+		return "Action item " + quoted + " has no Vantage item yet: " + err.Error() + ". The desk tries again every ten minutes.", false
+	}
+	body := fmt.Sprintf("From incident [#%d %s](%s).", inc.ID, inc.Title, d.url(inc))
+	if item.Owner != "" {
+		body += "\n\nOwner on the incident: " + item.Owner + "."
+	}
+	got, err := d.work.Open(ctx, place, fmt.Sprintf("dispatch/incidents/%d/actions/%d", inc.ID, item.ID), item.Text, body)
+	if err != nil {
+		d.log.WarnContext(ctx, "action item's work not opened", "incident", inc.ID, "action", item.ID, "kind", place.Kind, "error", err)
+		return "Action item " + quoted + " has no Vantage item yet: " + err.Error() + ". The desk tries again every ten minutes.", false
+	}
+	if err := d.Store.SetWork(ctx, item.ID, got.Key, got.URL); err != nil {
+		d.log.ErrorContext(ctx, "action item's work not kept", "action", item.ID, "error", err)
+		return "", false
+	}
+	d.log.InfoContext(ctx, "action item's work opened", "incident", inc.ID, "action", item.ID, "item", got.Key)
+	return "Action item " + quoted + " is tracked as " + got.Key + " in " + place.Workspace + ": " + got.URL, true
+}
+
+// workNote puts a line about an action item's Vantage item on its
+// incident's timeline.
+func (d *Desk) workNote(ctx context.Context, id int64, text string) {
+	if _, err := d.Note(ctx, id, text, false, Machine); err != nil {
+		d.log.ErrorContext(ctx, "action item's work note not kept", "incident", id, "error", err)
+	}
+}
+
+// SyncWork opens the Vantage items still waiting to open, quietly until
+// one does, and ticks off every action item whose Vantage item is done.
+func (d *Desk) SyncWork(ctx context.Context) {
+	if d.work == nil {
 		return
 	}
-	items, err := d.Store.OpenIssues(ctx)
+	waiting, err := d.Store.WorkToOpen(ctx)
 	if err != nil {
 		d.log.ErrorContext(ctx, "action items not read", "error", err)
 		return
 	}
-	for _, a := range items {
-		closed, err := d.issues.Closed(ctx, a.IssueURL)
+	for _, a := range waiting {
+		inc, err := d.Store.Get(ctx, d.Store.DB(), a.IncidentID)
 		if err != nil {
-			d.log.WarnContext(ctx, "issue not read", "action", a.ID, "error", err)
 			continue
 		}
-		if closed {
-			if err := d.SetActionDone(ctx, a.IncidentID, a.ID, true, Machine); err == nil {
-				d.log.InfoContext(ctx, "action item done: its issue closed", "action", a.ID)
-			}
+		if note, opened := d.trackWork(ctx, inc, a); opened {
+			d.workNote(ctx, inc.ID, note)
 		}
+	}
+	open, err := d.Store.OpenWork(ctx)
+	if err != nil || len(open) == 0 {
+		if err != nil {
+			d.log.ErrorContext(ctx, "action items not read", "error", err)
+		}
+		return
+	}
+	keys := make([]string, 0, len(open))
+	for _, a := range open {
+		keys = append(keys, a.WorkItem)
+	}
+	done, err := d.work.Done(ctx, keys)
+	if err != nil {
+		d.log.WarnContext(ctx, "action items' work not read", "error", err)
+	}
+	for _, a := range open {
+		if !done[a.WorkItem] {
+			continue
+		}
+		if err := d.SetActionDone(ctx, a.IncidentID, a.ID, true, Machine); err != nil {
+			d.log.ErrorContext(ctx, "action item not ticked off", "action", a.ID, "error", err)
+			continue
+		}
+		d.log.InfoContext(ctx, "action item done: its work is done", "action", a.ID, "item", a.WorkItem)
+		d.workNote(ctx, a.IncidentID, "Action item "+fmt.Sprintf("%q", a.Text)+" is done: "+a.WorkItem+" is done.")
 	}
 }
 

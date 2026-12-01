@@ -271,8 +271,10 @@ type ActionItem struct {
 	Owner      string    `json:"owner,omitempty"`
 	Done       bool      `json:"done"`
 	CreatedAt  time.Time `json:"created_at"`
-	// IssueURL is the issue that tracks it, when one was opened.
-	IssueURL string `json:"issue_url,omitempty"`
+	// WorkItem is the key of the Vantage item that tracks it, such as
+	// OPS-12, and WorkURL its page, once it opened.
+	WorkItem string `json:"work_item,omitempty"`
+	WorkURL  string `json:"work_url,omitempty"`
 }
 
 // Roles an incident has, in the order the page shows them.

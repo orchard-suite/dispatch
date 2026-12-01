@@ -360,6 +360,12 @@ ALTER TABLE change_events ADD COLUMN told INTEGER NOT NULL DEFAULT 0;`,
 	`ALTER TABLE changes ADD COLUMN announced INTEGER NOT NULL DEFAULT 0;
 UPDATE changes SET announced = 1;
 UPDATE changes SET at = ended_at WHERE ended_at IS NOT NULL;`,
+	// 14: an action item is tracked as an item of its program's work kind
+	// in Vantage, not as a GitHub issue: the item's key beside its page,
+	// and whether it still waits to open.
+	`ALTER TABLE action_items RENAME COLUMN issue_url TO work_url;
+ALTER TABLE action_items ADD COLUMN work_item TEXT NOT NULL DEFAULT '';
+ALTER TABLE action_items ADD COLUMN work_wanted INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // upgrade runs the upgrades this database has not had, each in its own

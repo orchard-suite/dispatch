@@ -384,7 +384,7 @@ func (s *Store) OpenActionItems(ctx context.Context, owner string) ([]incident.A
 }
 
 func (s *Store) actionItems(ctx context.Context, where string, args ...any) ([]incident.ActionItem, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, incident_id, text, owner, done, created_at, issue_url FROM action_items WHERE `+where+` ORDER BY id`, args...)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, incident_id, text, owner, done, created_at, work_item, work_url FROM action_items WHERE `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -394,7 +394,7 @@ func (s *Store) actionItems(ctx context.Context, where string, args ...any) ([]i
 		var a incident.ActionItem
 		var at string
 		var done int
-		if err := rows.Scan(&a.ID, &a.IncidentID, &a.Text, &a.Owner, &done, &at, &a.IssueURL); err != nil {
+		if err := rows.Scan(&a.ID, &a.IncidentID, &a.Text, &a.Owner, &done, &at, &a.WorkItem, &a.WorkURL); err != nil {
 			return nil, err
 		}
 		a.Done = done == 1
@@ -404,8 +404,10 @@ func (s *Store) actionItems(ctx context.Context, where string, args ...any) ([]i
 	return out, rows.Err()
 }
 
-func (s *Store) AddActionItem(ctx context.Context, q querier, a incident.ActionItem) (incident.ActionItem, error) {
-	res, err := q.ExecContext(ctx, `INSERT INTO action_items (incident_id, text, owner, done, created_at) VALUES (?, ?, ?, 0, ?)`, a.IncidentID, a.Text, a.Owner, fmtTime(a.CreatedAt))
+// AddActionItem adds an action item; wanted marks it to open as a Vantage
+// item.
+func (s *Store) AddActionItem(ctx context.Context, q querier, a incident.ActionItem, wanted bool) (incident.ActionItem, error) {
+	res, err := q.ExecContext(ctx, `INSERT INTO action_items (incident_id, text, owner, done, created_at, work_wanted) VALUES (?, ?, ?, 0, ?, ?)`, a.IncidentID, a.Text, a.Owner, fmtTime(a.CreatedAt), b2i(wanted))
 	if err != nil {
 		return a, err
 	}

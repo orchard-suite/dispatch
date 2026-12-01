@@ -14,7 +14,6 @@ import (
 
 	"github.com/orchard-suite/dispatch/internal/alertmanager"
 	"github.com/orchard-suite/dispatch/internal/annals"
-	"github.com/orchard-suite/dispatch/internal/github"
 	"github.com/orchard-suite/dispatch/internal/incident"
 	"github.com/orchard-suite/dispatch/internal/metrics"
 	"github.com/orchard-suite/dispatch/internal/notice"
@@ -24,6 +23,7 @@ import (
 	"github.com/orchard-suite/dispatch/internal/outcomes"
 	"github.com/orchard-suite/dispatch/internal/signals"
 	"github.com/orchard-suite/dispatch/internal/store"
+	"github.com/orchard-suite/dispatch/internal/vantage"
 )
 
 // Machine is the actor name for changes dispatch makes itself.
@@ -52,7 +52,10 @@ type Desk struct {
 	statusURL string
 	rooms     Rooms
 	roomsFrom incident.Severity
-	issues    *github.Client
+	// work opens action items as Vantage items in the program of their
+	// incident's workload, which programs names; nil opens none.
+	work      *vantage.Client
+	programs  Programs
 	assistant Assistant
 	// door is the hub's tool door, which lends investigations their data
 	// tools; nil lends none.
@@ -342,13 +345,16 @@ func (d *Desk) Open(ctx context.Context, req OpenRequest, source incident.Source
 		req.Service = "unknown"
 	}
 	sev := incident.ParseSeverity(string(req.Severity))
+	// A service named as a catalog workload is that workload, as an
+	// alert's namespace leads to one.
+	workload := d.orrery.WorkloadNamed(ctx, req.Service)
 	now := d.Now()
 	var inc incident.Incident
 	var change incident.Event
 	err := d.Store.Tx(ctx, func(tx *sql.Tx) error {
 		var err error
 		inc, err = d.Store.Insert(ctx, tx, incident.Incident{
-			Title: req.Title, Severity: sev, State: incident.Open, Service: req.Service, Source: source,
+			Title: req.Title, Severity: sev, State: incident.Open, Service: req.Service, Workload: workload, Source: source,
 			Public: req.Public, OpenedAt: now, UpdatedAt: now,
 		})
 		if err != nil {
@@ -574,14 +580,14 @@ func (d *Desk) AddAction(ctx context.Context, id int64, text, owner, actor strin
 		if err != nil {
 			return err
 		}
-		item, err := d.Store.AddActionItem(ctx, tx, incident.ActionItem{IncidentID: id, Text: text, Owner: strings.TrimSpace(owner), CreatedAt: now})
+		item, err := d.Store.AddActionItem(ctx, tx, incident.ActionItem{IncidentID: id, Text: text, Owner: strings.TrimSpace(owner), CreatedAt: now}, d.work != nil)
 		if err != nil {
 			return err
 		}
 		if _, err := d.event(ctx, tx, id, now, incident.EventAction, actor, "Action item added by "+actor+": "+text); err != nil {
 			return err
 		}
-		opened = func() { d.openIssue(ctx, inc, item) }
+		opened = func() { d.openWork(ctx, inc, item) }
 		return nil
 	})
 	if err == nil && opened != nil {

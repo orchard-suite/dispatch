@@ -143,7 +143,7 @@ details.new[open] > summary:hover { background:transparent; }
     <div>
       {{if eq .Place "routing"}}<h1>Routes</h1><p class="lede">Every alert runs down the routes before the desk decides whether it pages. The first route that fits wins. Then the mapping rules name its service.</p>
       {{else if eq .Place "status"}}<h1>Status settings</h1><p class="lede">What the public status page may name. A service not listed is never named there; an incident shows only when marked public on its page.</p>
-      {{else if eq .Place "machines"}}<h1>Machines</h1><p class="lede">What machines may do: the API's tokens, the windows that quiet a service, the check-ins jobs promise, and where action items open issues.</p>
+      {{else if eq .Place "machines"}}<h1>Machines</h1><p class="lede">What machines may do: the API's tokens, the windows that quiet a service, and the check-ins jobs promise.</p>
       {{else}}<h1>General</h1><p class="lede">How alerts group into incidents, when quiet incidents close themselves, and how many pages people and services may take.</p>{{end}}
     </div>
   </div>
@@ -466,36 +466,6 @@ details.new[open] > summary:hover { background:transparent; }
     </div>
   </section>
 
-  <section class="sec" id="repos">
-    <div class="sh"><h2>Issue repositories</h2><span class="aside">with <code>GITHUB_TOKEN</code> set, an action item opens an issue here and is ticked off when it closes</span></div>
-    <div id="repos-list" data-live class="panel" data-rows>
-      <ol class="cfg">
-      {{range .Repos}}
-        <li class="plain">
-          <details>
-            <summary data-row><span class="say">{{if eq .K "*"}}Every other service{{else}}<code>{{.K}}</code>{{end}} opens issues in <b class="mono">{{.V}}</b></span><span class="edit">Edit</span></summary>
-            <form method="post" action="/settings/lists/repos" class="ed" data-event="settings.row" data-attr="replace">
-              <input type="hidden" name="op" value="replace"><input type="hidden" name="i" value="{{.I}}">
-              <label class="ph"><span class="word"><span class="d">Service</span><span class="p">Service, or * for every other</span></span><input type="text" class="w-k" name="key" value="{{.K}}" required></label><label class="ph"><span class="word"><span class="d">opens issues in</span><span class="p">Repository, owner/repo</span></span><input type="text" class="w-v" name="repo" value="{{.V}}" required></label>
-              <span class="go"><button type="submit" class="primary sm">Save</button></span>
-            </form>
-          </details>
-          <span class="count"></span>
-          {{template "rowtools" .Tools}}
-        </li>
-      {{end}}
-        <li class="add plain">
-          <details class="new"><summary><svg class="i"><use href="#i-plus"/></svg>New repository</summary>
-          <form method="post" action="/settings/lists/repos" class="ed" data-event="settings.row" data-attr="add">
-            <input type="hidden" name="op" value="add">
-            <label class="ph"><span class="word"><span class="d">Service</span><span class="p">Service, or * for every other</span></span><input type="text" class="w-k" name="key" required placeholder="shop or *"></label><label class="ph"><span class="word"><span class="d">opens issues in</span><span class="p">Repository, owner/repo</span></span><input type="text" class="w-v" name="repo" required placeholder="example/shop"></label>
-            <span class="go"><button type="submit" class="primary sm">Add repository</button></span>
-          </form>
-          </details>
-        </li>
-      </ol>
-    </div>
-  </section>
 {{end}}
 </main>
 {{end}}

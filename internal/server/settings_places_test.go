@@ -154,16 +154,15 @@ func TestKeyedListsAndMappingRules(t *testing.T) {
 	}
 	post("components", url.Values{"op": {"add"}, "key": {"shop"}, "name": {"Online shop"}})
 	post("templates", url.Values{"op": {"add"}, "key": {"critical"}, "text": {"We know {service} is down."}})
-	post("repos", url.Values{"op": {"add"}, "key": {"*"}, "repo": {"example/platform"}})
-	if rec := post("repos", url.Values{"op": {"add"}, "key": {"shop"}, "repo": {"not a repo"}}); rec.Code != http.StatusBadRequest {
-		t.Errorf("a bad repository: %d", rec.Code)
+	if rec := post("repos", url.Values{"op": {"add"}, "key": {"*"}, "repo": {"example/platform"}}); rec.Code != http.StatusNotFound {
+		t.Errorf("issue repositories are gone, yet the list answered %d", rec.Code)
 	}
 	st, _ := h.desk.Store.Settings(ctx)
-	if st.PublicComponents["shop"] != "Online shop" || st.UpdateTemplates["critical"] == "" || st.IssueRepos["*"] != "example/platform" {
+	if st.PublicComponents["shop"] != "Online shop" || st.UpdateTemplates["critical"] == "" {
 		t.Errorf("keyed lists %+v", st)
 	}
 	machines := h.do(h.session, asPerson(httptest.NewRequest(http.MethodGet, "/settings/machines", nil), admin, "Admin")).Body.String()
-	if !strings.Contains(machines, "Every other service") || !strings.Contains(machines, "example/platform") {
-		t.Errorf("machines lacks the repository row")
+	if strings.Contains(machines, "Issue repositories") || strings.Contains(machines, "GITHUB_TOKEN") {
+		t.Errorf("machines still offers issue repositories")
 	}
 }

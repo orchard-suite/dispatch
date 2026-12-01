@@ -49,7 +49,6 @@ type Settings struct {
 	StatusTitle       string            `yaml:"status_title,omitempty"`
 	Public            map[string]string `yaml:"public_components,omitempty"`
 	Templates         map[string]string `yaml:"update_templates,omitempty"`
-	IssueRepos        map[string]string `yaml:"issue_repos,omitempty"`
 	Zone              string            `yaml:"zone,omitempty"`
 	PersonPages       int               `yaml:"person_pages,omitempty"`
 	ServicePages      int               `yaml:"service_pages,omitempty"`

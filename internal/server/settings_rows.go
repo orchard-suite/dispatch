@@ -9,7 +9,6 @@ import (
 
 	"github.com/orchard-suite/platformkit/v3/door"
 
-	"github.com/orchard-suite/dispatch/internal/github"
 	"github.com/orchard-suite/dispatch/internal/incident"
 	"github.com/orchard-suite/dispatch/internal/store"
 )
@@ -99,18 +98,6 @@ var settingsLists = map[string]settingsList{
 		set: func(st *store.Settings, ls []string) []string {
 			m, bad := parsePairs(strings.Join(ls, "\n"), func(k, _ string) bool { return incident.ParseSeverity(k) == incident.Severity(k) })
 			st.UpdateTemplates = m
-			return bad
-		},
-	},
-	"repos": {
-		place: "/settings/machines",
-		line: func(r *http.Request) string {
-			return strings.TrimSpace(r.FormValue("key")) + " = " + strings.TrimSpace(r.FormValue("repo"))
-		},
-		get: func(st store.Settings) []string { return pairsList(st.IssueRepos) },
-		set: func(st *store.Settings, ls []string) []string {
-			m, bad := parsePairs(strings.Join(ls, "\n"), func(_, v string) bool { return github.ValidRepo(v) })
-			st.IssueRepos = m
 			return bad
 		},
 	},
