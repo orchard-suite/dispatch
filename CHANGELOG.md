@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.0](https://github.com/orchard-suite/dispatch/compare/v2.0.1...v2.1.0) (2026-12-02)
+
+### Features
+
+* **dispatch:** declare product areas and features ([d977491](https://github.com/orchard-suite/dispatch/commit/d977491acd2914d667cfe10eae470e95d0b628df))
+
 ## [2.0.1](https://github.com/orchard-suite/dispatch/compare/v2.0.0...v2.0.1) (2026-12-01)
 
 ### Bug Fixes
