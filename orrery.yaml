@@ -29,3 +29,240 @@ provides:
 consumes:
 - github/orchard-suite/annals/cmd/annalsd/events
 - github/orchard-suite/orrery/catalog
+# What the desk lets people and agents do (decision ORC-1011): areas follow
+# the desk's rail, and each feature lists every door to it. `api` is every
+# route on the API port and the status port, and every form post on the
+# session port, as `METHOD /path`; `pages` are the session port's pages by
+# path; `tools` are the MCP tools; `commands` are the CLI's. Probes, the
+# install icons, desk.js, the live stream, and the browser telemetry relay
+# are plumbing and belong to no feature.
+areas:
+- id: respond
+  title: Respond
+- id: on-call
+  title: On call
+- id: signals
+  title: Signals
+- id: publish
+  title: Publish
+- id: desk
+  title: Desk
+features:
+- id: alert-intake
+  title: Alert intake
+  area: respond
+  status: released
+  surfaces:
+    api:
+    - POST /v1/alertmanager
+    - POST /v1/azuremonitor
+    - POST /v2/enqueue
+- id: home
+  title: Home board
+  area: respond
+  status: released
+  surfaces:
+    pages: [/]
+    tools: [board]
+- id: incident-history
+  title: Incident history
+  area: respond
+  status: released
+  surfaces:
+    api: [GET /v1/incidents]
+    pages: [/history]
+    tools: [list_incidents]
+- id: incidents
+  title: Working an incident
+  area: respond
+  status: released
+  surfaces:
+    api:
+    - POST /incidents
+    - POST /incidents/{id}/state
+    - POST /incidents/{id}/assign
+    - POST /incidents/{id}/note
+    - POST /incidents/{id}/summary
+    - POST /incidents/{id}/severity
+    - POST /incidents/{id}/auto-resolve
+    - POST /incidents/{id}/snooze
+    - POST /incidents/{id}/escalate
+    - POST /v1/incidents
+    - GET /v1/incidents/{id}
+    - POST /v1/incidents/{id}/acknowledge
+    - POST /v1/incidents/{id}/mitigate
+    - POST /v1/incidents/{id}/resolve
+    - POST /v1/incidents/{id}/reopen
+    - POST /v1/incidents/{id}/notes
+    pages: ["/incidents/{id}"]
+    tools: [open_incident, get_incident, assign_incident, move_incident, add_note, set_severity]
+- id: coordination
+  title: Roles, links, and rooms
+  area: respond
+  status: released
+  surfaces:
+    api:
+    - POST /incidents/{id}/roles
+    - POST /incidents/{id}/links
+    - POST /incidents/{id}/room
+    - POST /v1/incidents/{id}/roles
+    - POST /v1/incidents/{id}/merge
+    tools: [set_role, link_incident]
+- id: postmortems
+  title: Postmortems and action items
+  area: respond
+  status: released
+  surfaces:
+    api:
+    - POST /incidents/{id}/postmortem
+    - POST /incidents/{id}/actions
+    - POST /incidents/{id}/actions/{aid}/done
+    pages: ["/incidents/{id}/postmortem"]
+    tools: [save_postmortem, add_action_item, set_action_item_done, list_action_items]
+- id: assistant
+  title: The assistant
+  area: respond
+  status: released
+  surfaces:
+    api: ["POST /incidents/{id}/assist"]
+- id: schedules
+  title: Schedules and covers
+  area: on-call
+  status: released
+  surfaces:
+    api:
+    - POST /schedules
+    - POST /schedules/{slug}/delete
+    - POST /schedules/{slug}/covers
+    - POST /schedules/{slug}/covers/{id}/delete
+    - POST /me/calendar
+    - GET /v1/schedules
+    - POST /v1/schedules/{slug}/overrides
+    - GET /v1/calendar/{secret}
+    pages: [/schedules]
+    tools: [who_is_on_call]
+- id: people
+  title: People, groups, and chains
+  area: on-call
+  status: released
+  surfaces:
+    api:
+    - POST /people
+    - POST /people/{email}/delete
+    - POST /groups
+    - POST /groups/{slug}/delete
+    - POST /chains
+    - POST /chains/{slug}/delete
+    pages: [/people]
+- id: paging
+  title: Pages and escalation
+  area: on-call
+  status: released
+  surfaces:
+    api:
+    - POST /pages/{id}/acknowledge
+    - POST /pages/{id}/escalate
+    - POST /v1/sms
+    - POST /api/messages
+    - POST /api/discord
+    pages: ["/pages/{id}"]
+    tools: [acknowledge_page]
+- id: me
+  title: Me
+  area: on-call
+  status: released
+  surfaces:
+    api: [POST /me, POST /me/kinds]
+    pages: [/me]
+    tools: [my_list]
+- id: outcomes
+  title: Services and noise
+  area: signals
+  status: released
+  surfaces:
+    api: [GET /v1/outcomes]
+    pages: [/components]
+    tools: [outcomes]
+- id: routing
+  title: Alert routing
+  area: signals
+  status: released
+  surfaces:
+    api:
+    - POST /settings/lists/routes
+    - POST /settings/lists/rules
+    - GET /v1/config
+    - PUT /v1/config
+    pages: [/settings/routing]
+    commands: [dispatch export, dispatch apply]
+- id: maintenance
+  title: Maintenance windows and heartbeats
+  area: signals
+  status: released
+  surfaces:
+    api:
+    - POST /windows
+    - POST /windows/{id}/end
+    - POST /heartbeats
+    - POST /heartbeats/{name}/delete
+    - POST /v1/heartbeats/{name}
+- id: changes
+  title: Changes and the watch
+  area: signals
+  status: released
+  surfaces:
+    api: [POST /v1/changes, GET /v1/changes, POST /v1/change-events]
+- id: notifications
+  title: Notifications
+  area: signals
+  status: released
+  surfaces:
+    api:
+    - POST /notifications/channels
+    - POST /notifications/channels/{id}/test
+    - POST /notifications/channels/{id}/delete
+    - POST /notifications/channels/{id}/rotate
+    - POST /notifications/channels/{id}/drop-old
+    - POST /notifications/subscriptions
+    - POST /notifications/subscriptions/{id}/pause
+    - POST /notifications/subscriptions/{id}/delete
+    - POST /v1/events
+    - PUT /v1/kinds
+    pages: [/notifications]
+    tools: [send_event]
+- id: status-page
+  title: Status page
+  area: publish
+  status: released
+  surfaces:
+    api:
+    - GET /
+    - GET /status.json
+    - POST /follow
+    - GET /confirm
+    - GET /unsubscribe
+    - POST /incidents/{id}/public
+    - POST /settings/lists/components
+    - POST /settings/lists/templates
+    pages: [/status, /settings/status]
+    tools: [set_public]
+- id: general-settings
+  title: General settings
+  area: desk
+  status: released
+  surfaces:
+    api: [POST /settings]
+    pages: [/settings]
+- id: machine-tokens
+  title: Machine tokens
+  area: desk
+  status: released
+  surfaces:
+    api: [POST /tokens, "POST /tokens/{id}/revoke"]
+    pages: [/settings/machines]
+- id: agents
+  title: Agent access
+  area: desk
+  status: released
+  surfaces:
+    api: [POST /mcp, POST /me/token]
