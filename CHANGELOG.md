@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.1](https://github.com/orchard-suite/dispatch/compare/v2.1.0...v2.1.1) (2026-12-04)
+
+### Bug Fixes
+
+* **dispatch:** warn of no watch only for stated changes ([f2f98a4](https://github.com/orchard-suite/dispatch/commit/f2f98a48798cd270268b0acde3c551bd978511e6))
+
 ## [2.1.0](https://github.com/orchard-suite/dispatch/compare/v2.0.1...v2.1.0) (2026-12-02)
 
 ### Features
