@@ -456,8 +456,10 @@ func (d *Desk) versionName() string {
 }
 
 // alertOnWatch raises a miss, a change routed to no one whose watch saw
-// harm or one an incident was joined to, and a change that ended with
-// nothing it touched watched, every kind blind.
+// harm or one an incident was joined to, and a stated change that ended
+// with nothing it touched watched, every kind blind. An unstated change
+// nothing could watch raises nothing: nobody stated it ahead to act on,
+// and Annals counts it with the unstated changes each week.
 func (d *Desk) alertOnWatch(ctx context.Context, c incident.Change, sights []change.Sight, incidents []change.Incident) {
 	harm, blind := 0, 0
 	for _, s := range sights {
@@ -486,12 +488,16 @@ func (d *Desk) alertOnWatch(ctx context.Context, c incident.Change, sights []cha
 	default:
 		d.log.InfoContext(ctx, "change not missed", "change", c.ID, "route", c.Route, "harm", harm, "incidents", len(incidents))
 	}
-	if len(sights) > 0 && blind == len(sights) {
+	switch {
+	case len(sights) > 0 && blind == len(sights) && c.Kind == incident.ChangeKindUnstated:
+		d.metrics.Watch(ctx, "unwatched")
+		d.log.InfoContext(ctx, "unstated change had no watch: every kind on everything it touched was blind", "change", c.ID, "sights", len(sights))
+	case len(sights) > 0 && blind == len(sights):
 		d.metrics.Watch(ctx, "unwatched")
 		d.log.WarnContext(ctx, "change had no watch: every kind on everything it touched was blind", "change", c.ID, "sights", len(sights))
 		d.raiseChangeAlert(ctx, ChangeUnwatchedAlert, fmt.Sprintf("change-unwatched:%d", c.ID), name, fmt.Sprint(c.ID),
 			fmt.Sprintf("A change ended with no watch: nothing change %d touched could be watched, every kind was blind", c.ID))
-	} else {
+	default:
 		d.log.InfoContext(ctx, "change watched", "change", c.ID, "sights", len(sights), "blind", blind)
 	}
 }

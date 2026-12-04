@@ -71,8 +71,8 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   `changes.go`: a `change.written` with no `of`, kept as a change of kind
   `unstated` and watched for every disruption kind, its verdict to Annals
   alone, never a miss; ORC-6006), closes it when its window passes (`WatchChanges`, driven
-  by `Watch`), joins incidents, raises `ChangeMissed` and
-  `ChangeUnwatched`, and hands each `change.observed` on.
+  by `Watch`), joins incidents, raises `ChangeMissed` and, for a stated
+  change, `ChangeUnwatched`, and hands each `change.observed` on.
   `internal/store/watches.go` is their rows.
 - Blind is never clean: a kind the watch could not see for any reason is
   `blind`. A watch is a row before its window starts, and an observation

@@ -582,8 +582,10 @@ leans on it, for every disruption kind the estate knows, by the path
 `unknown`, over the longest window among them. Incidents join it the same
 way. Its `change.observed` names the write (`of.event` is
 `change.written`) and carries no digest. It is never a miss, since the
-gate never saw it; the alert for a change with no watch holds for it as
-for any change. A write that touched no thing the catalog holds has
+gate never saw it, and it raises no alert when nothing it touched could
+be watched: nobody stated it ahead, so there is nothing to act on. Annals
+counts such changes, and those the watch was blind to, each week apart
+from the gate's score. A write that touched no thing the catalog holds has
 nothing to watch.
 
 - **What it watches.** Each subject of each disruption effect, and each
@@ -721,9 +723,10 @@ by the producer `dispatch`, as a late heartbeat's alert is:
 
 - `ChangeMissed`: a change routed to no one whose watch saw harm, or a
   change an incident was joined to.
-- `ChangeUnwatched`: a change that ended with no watch at all. Either its
-  statement never came (ten minutes after its `change.ended`), or every
-  kind on everything it touched was blind.
+- `ChangeUnwatched`: a stated change that ended with no watch at all.
+  Either its statement never came (ten minutes after its `change.ended`),
+  or every kind on everything it touched was blind. A change nobody stated
+  raises neither.
 
 Both are `warning`, so each is a notice to the channels as
 `alert.firing`, labelled with the `change`, and pages nobody (Only an alert

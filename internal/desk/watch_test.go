@@ -672,6 +672,34 @@ func TestAnUnstatedChangeIsWatchedForEveryKind(t *testing.T) {
 	}
 }
 
+// A write nobody stated that the watch could see none of raises no
+// warning: nothing was stated ahead to act on. Annals counts it with the
+// unstated changes each week instead.
+func TestAnUnstatedChangeNothingCouldWatchRaisesNoWarning(t *testing.T) {
+	ctx := context.Background()
+	hub := hubFor(t)
+	mem := signals.NewMemory()
+	mem.Fail(`restarts{workload="home/shop/shop"}`, errors.New("connection refused"))
+	d := watchDesk(t, filepath.Join(t.TempDir(), "d.db"), hub.URL, mem, nil)
+	watchSettings(t, d, signals.Signal{Blueprint: "k8s_workload", Signal: "restarts", Kinds: []string{"stops"}, Store: "nowhere", Query: restarts})
+	at := d.Now()
+	if _, err := d.TakeChangeEvents(ctx, "orrery", changetest.Raws(changetest.Written("orrery", "write:cloud:w2", shopPods, at, nil))); err != nil {
+		t.Fatal(err)
+	}
+	advance(d, 3*time.Hour)
+	d.WatchChanges(ctx)
+	c, err := d.Store.ChangeByRecord(ctx, d.Store.DB(), change.EventRef{Sender: "orrery", Key: "write:cloud:w2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Watch == nil || c.Watch.State != incident.WatchDone || c.Watch.Verdict != change.VerdictBlind {
+		t.Fatalf("the watch closed blind: %+v", c.Watch)
+	}
+	if alerts := alertsRaised(t, d, 1); len(alerts) != 0 {
+		t.Errorf("an unstated change nothing could watch warns no one: %v", alerts)
+	}
+}
+
 // A write a gated run made is kept with that run's change, and starts no
 // change of its own.
 func TestAMatchedWriteIsItsRunsChange(t *testing.T) {
