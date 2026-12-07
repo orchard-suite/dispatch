@@ -126,7 +126,11 @@ func (s *Store) Tx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	return tx.Commit()
 }
 
-const timeLayout = time.RFC3339Nano
+// timeLayout writes every time in UTC with all nine digits of its
+// fraction, so times compare as text in the order they happened. RFC
+// 3339's own nano layout drops trailing zeros, and "05.1Z" sorts after
+// "05.12Z". Reads take either.
+const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
 
 func fmtTime(t time.Time) string { return t.UTC().Format(timeLayout) }
 
@@ -138,7 +142,7 @@ func fmtTimePtr(t *time.Time) any {
 }
 
 func parseTime(s string) time.Time {
-	t, _ := time.Parse(timeLayout, s)
+	t, _ := time.Parse(time.RFC3339Nano, s)
 	return t
 }
 
