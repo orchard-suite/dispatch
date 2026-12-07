@@ -20,7 +20,7 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-const incidentColumns = `i.id, i.title, i.severity, i.state, i.service, i.workload, i.group_key, i.owner, i.source,
+const incidentColumns = `i.id, i.title, i.severity, i.state, i.service, i.workload, i.entity, i.group_key, i.owner, i.source,
  i.auto_resolve, i.public, i.opened_at, i.acknowledged_at, i.mitigated_at, i.resolved_at, i.updated_at, i.last_update,
  (SELECT count(*) FROM alerts a WHERE a.incident_id = i.id AND a.status = 'firing'),
  (SELECT count(*) FROM alerts a WHERE a.incident_id = i.id),
@@ -33,7 +33,7 @@ func scanIncident(row interface{ Scan(...any) error }) (incident.Incident, error
 	var acked, mitigated, resolved, quiet sql.NullString
 	var window sql.NullInt64
 	var auto, public int
-	err := row.Scan(&i.ID, &i.Title, &i.Severity, &i.State, &i.Service, &i.Workload, &i.GroupKey, &i.Owner, &i.Source,
+	err := row.Scan(&i.ID, &i.Title, &i.Severity, &i.State, &i.Service, &i.Workload, &i.Entity, &i.GroupKey, &i.Owner, &i.Source,
 		&auto, &public, &opened, &acked, &mitigated, &resolved, &updated, &i.LastUpdate, &i.FiringAlerts, &i.Alerts, &quiet, &window)
 	if err != nil {
 		return i, err
@@ -61,10 +61,10 @@ func scanIncident(row interface{ Scan(...any) error }) (incident.Incident, error
 
 // Insert creates an incident and returns it with its id.
 func (s *Store) Insert(ctx context.Context, q querier, i incident.Incident) (incident.Incident, error) {
-	res, err := q.ExecContext(ctx, `INSERT INTO incidents (title, severity, state, service, workload, group_key, owner, source,
+	res, err := q.ExecContext(ctx, `INSERT INTO incidents (title, severity, state, service, workload, entity, group_key, owner, source,
  auto_resolve, public, opened_at, acknowledged_at, mitigated_at, resolved_at, updated_at, last_update)
- VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		i.Title, i.Severity, i.State, i.Service, i.Workload, i.GroupKey, i.Owner, i.Source,
+ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		i.Title, i.Severity, i.State, i.Service, i.Workload, i.Entity, i.GroupKey, i.Owner, i.Source,
 		b2i(i.AutoResolve), b2i(i.Public), fmtTime(i.OpenedAt), fmtTimePtr(i.AcknowledgedAt), fmtTimePtr(i.MitigatedAt), fmtTimePtr(i.ResolvedAt), fmtTime(i.UpdatedAt), i.LastUpdate)
 	if err != nil {
 		return i, err
@@ -75,9 +75,9 @@ func (s *Store) Insert(ctx context.Context, q querier, i incident.Incident) (inc
 
 // Update writes every mutable column of an incident.
 func (s *Store) Update(ctx context.Context, q querier, i incident.Incident) error {
-	res, err := q.ExecContext(ctx, `UPDATE incidents SET title=?, severity=?, state=?, service=?, workload=?, group_key=?, owner=?,
+	res, err := q.ExecContext(ctx, `UPDATE incidents SET title=?, severity=?, state=?, service=?, workload=?, entity=?, group_key=?, owner=?,
  auto_resolve=?, public=?, acknowledged_at=?, mitigated_at=?, resolved_at=?, updated_at=?, last_update=? WHERE id=?`,
-		i.Title, i.Severity, i.State, i.Service, i.Workload, i.GroupKey, i.Owner,
+		i.Title, i.Severity, i.State, i.Service, i.Workload, i.Entity, i.GroupKey, i.Owner,
 		b2i(i.AutoResolve), b2i(i.Public), fmtTimePtr(i.AcknowledgedAt), fmtTimePtr(i.MitigatedAt), fmtTimePtr(i.ResolvedAt), fmtTime(i.UpdatedAt), i.LastUpdate, i.ID)
 	if err != nil {
 		return err

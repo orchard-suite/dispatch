@@ -1,7 +1,8 @@
 // Package azuremonitor reads the webhook an Azure Monitor action group
 // posts in the common alert schema, and checks the Entra token a secure
 // webhook carries. Every alert type reads; a Prometheus rule group's alert
-// keeps its own labels and annotations, so it folds like Alertmanager's.
+// keeps its own labels and annotations, so it folds like Alertmanager's,
+// and a Cost Management budget alert is about the scope its budget covers.
 package azuremonitor
 
 import (
@@ -74,9 +75,13 @@ func Parse(r io.Reader) (Payload, error) {
 		return p, fmt.Errorf("%w: %v", ErrSchema, err)
 	}
 	e := p.Data.Essentials
-	switch {
-	case p.SchemaID != SchemaID:
+	if p.SchemaID != SchemaID {
 		return p, fmt.Errorf("%w: schemaId is %q", ErrSchema, p.SchemaID)
+	}
+	if p.cost() {
+		return p, p.checkBudget()
+	}
+	switch {
 	case e.AlertRule == "":
 		return p, errors.New("the alert names no alertRule")
 	case e.MonitorCondition != "Fired" && e.MonitorCondition != "Resolved":
@@ -104,6 +109,9 @@ func Severity(sev string) string {
 // notify=sms or a severity; they never rename the alert. The fingerprint is the rule and its labels, so a firing and
 // its resolve thread together, as Alertmanager's do.
 func (p Payload) Alert() alertmanager.Alert {
+	if p.cost() {
+		return p.budgetAlert()
+	}
 	e := p.Data.Essentials
 	labels := map[string]string{}
 	annotations := map[string]string{}
@@ -121,16 +129,7 @@ func (p Payload) Alert() alertmanager.Alert {
 			}
 		}
 	}
-	keys := make([]string, 0, len(p.Data.CustomProperties))
-	for k := range p.Data.CustomProperties {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		if _, set := labels[k]; !set && k != "alertname" && len(labels) < maxLabels && len(p.Data.CustomProperties[k]) <= 200 {
-			labels[k] = p.Data.CustomProperties[k]
-		}
-	}
+	p.customLabels(labels)
 	setDefault(labels, "alertname", e.AlertRule)
 	setDefault(labels, "severity", Severity(e.Severity))
 	if target := firstTarget(e.AlertTargetIDs); target != "" {
@@ -147,6 +146,14 @@ func (p Payload) Alert() alertmanager.Alert {
 		StartsAt:    when(e.FiredDateTime),
 		Fingerprint: fingerprint(e.AlertRule, labels),
 	}
+	// The resource's full id names what the alert is about in the catalog.
+	// It joins the labels after the fingerprint, which azure_resource
+	// already ties to the resource, so a firing and its resolve thread
+	// together across releases. A Prometheus alert is about its own
+	// labels, never the workspace that evaluated it.
+	if id := firstID(e.AlertTargetIDs); id != "" && !strings.EqualFold(e.MonitoringService, "Prometheus") {
+		setDefault(labels, ResourceIDLabel, id)
+	}
 	if strings.HasPrefix(e.InvestigationLink, "https://") {
 		a.GeneratorURL = e.InvestigationLink
 	}
@@ -158,6 +165,22 @@ func (p Payload) Alert() alertmanager.Alert {
 		}
 	}
 	return a
+}
+
+// customLabels copies the custom properties an action rule added onto
+// the labels, so one can add notify=sms or a severity; they never set the
+// alert's name.
+func (p Payload) customLabels(labels map[string]string) {
+	keys := make([]string, 0, len(p.Data.CustomProperties))
+	for k := range p.Data.CustomProperties {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if _, set := labels[k]; !set && k != "alertname" && len(labels) < maxLabels && len(p.Data.CustomProperties[k]) <= 200 {
+			labels[k] = p.Data.CustomProperties[k]
+		}
+	}
 }
 
 func setDefault(m map[string]string, k, v string) {
@@ -175,15 +198,25 @@ func firstOf(vs ...string) string {
 	return ""
 }
 
-// firstTarget is the last segment of the first resource the alert fired
-// on, such as a cluster's or a database's name.
-func firstTarget(ids []string) string {
+// firstID is the first resource id the alert fired on, without a
+// trailing slash.
+func firstID(ids []string) string {
 	for _, id := range ids {
-		if id = strings.TrimRight(id, "/"); id != "" {
-			return strings.ToLower(id[strings.LastIndex(id, "/")+1:])
+		if id = strings.TrimRight(strings.TrimSpace(id), "/"); id != "" {
+			return id
 		}
 	}
 	return ""
+}
+
+// firstTarget is the last segment of the first resource the alert fired
+// on, such as a cluster's or a database's name.
+func firstTarget(ids []string) string {
+	return lastSegment(firstID(ids))
+}
+
+func lastSegment(id string) string {
+	return strings.ToLower(id[strings.LastIndex(id, "/")+1:])
 }
 
 func when(s string) time.Time {

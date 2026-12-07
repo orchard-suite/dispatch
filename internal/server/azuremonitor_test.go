@@ -83,3 +83,21 @@ func TestTheAzureMonitorDoorTakesASecureWebhooksToken(t *testing.T) {
 		t.Errorf("the timeline names Azure Monitor as the source: %+v", events)
 	}
 }
+
+func TestTheAzureMonitorDoorTakesABudgetAlert(t *testing.T) {
+	h := newHarness(t)
+	raw, err := os.ReadFile(filepath.Join("..", "azuremonitor", "testdata", "budget.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := strings.NewReplacer("THRESHOLD", "Actual", "SCOPE", "/subscriptions/aaaa0a0a-bb1b-cc2c-dd3d-eeeeee4e4e4e/", "FIRED", "2026-12-04T09:00:00Z", "CONDITION", "null").Replace(string(raw))
+	req := httptest.NewRequest(http.MethodPost, "/v1/azuremonitor", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+shared)
+	if rec := h.do(h.api, req); rec.Code != http.StatusOK {
+		t.Fatalf("a budget alert: %d %s", rec.Code, rec.Body.String())
+	}
+	list, _ := h.desk.Store.List(context.Background(), store.Filter{})
+	if len(list) != 1 || list[0].Severity != incident.Critical || !strings.HasPrefix(list[0].Title, "Budget shop-monthly: actual spend $412.50") {
+		t.Fatalf("an actual budget alert opens a critical incident: %+v", list)
+	}
+}

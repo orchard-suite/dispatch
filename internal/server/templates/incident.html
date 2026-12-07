@@ -382,6 +382,7 @@ button.take:hover { background:var(--crit-w); }
   {{range $r := .RoleNames}}{{with index $.Roles $r}}<div class="kv"><span class="k">{{cap $r}}</span><span class="v"><span class="av">{{initials .}}</span><span class="nm">{{who .}}</span></span></div>{{end}}{{end}}
   <div class="kv"><span class="k">Service</span><span class="v"><a class="link mono" href="/history?service={{.I.Service}}">{{breakable .I.Service}}</a></span></div>
   {{with .I.Workload}}<div class="kv"><span class="k">Workload</span><span class="v mono">{{breakable .}}</span></div>{{end}}
+  {{with .I.Entity}}<div class="kv"><span class="k">About</span><span class="v mono">{{breakable .}}</span></div>{{end}}
   <div class="kv"><span class="k">Source</span><span class="v">{{cap .I.Source}}</span></div>
   {{if .I.Alerts}}<div class="kv"><span class="k">Alerts</span><span class="v num">{{if .I.FiringAlerts}}<span class="firing">{{.I.FiringAlerts}} of {{.I.Alerts}} firing</span>{{else}}{{.I.Alerts}}, none firing{{end}}</span></div>{{end}}
   <h4>Times</h4>

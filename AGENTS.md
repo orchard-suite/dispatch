@@ -35,7 +35,9 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
 - `internal/alertmanager` reads Alertmanager's webhook payload (version 4);
   its `Alert` is the desk's alert from every source.
 - `internal/azuremonitor` reads an Azure Monitor action group's webhook in
-  the common alert schema into the desk's alert, and its `Door` checks the
+  the common alert schema into the desk's alert (`budget.go` reads a Cost
+  Management budget alert: its thing is its scope, its name its budget and
+  month), and its `Door` checks the
   Entra token a secure webhook carries: Azure Monitor's app, for the app in
   `AZURE_MONITOR_APP_ID`, holding the `ActionGroupsSecureWebhook` role.
   `azuremonitortest` stands in for Entra in tests.
@@ -88,7 +90,9 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
 - `internal/store` is the SQLite schema and queries.
 - `internal/outcomes` is the maths behind `GET /v1/outcomes` and the
   Components view. Its JSON is a contract: fields are added, never renamed.
-- `internal/orrery` resolves a namespace to its Orrery workload, pushes
+- `internal/orrery` resolves a namespace to its Orrery workload and an
+  Azure resource id to the entity whose `resource_id` it is (`AzureThing`;
+  an incident keeps it as `Entity`, and its events are about it), pushes
   each incident as an `it_incident` entity, and walks the catalog's
   relations for what leans on what (`Leaners`, `LeansOn`), through
   platformkit's `orrery` client. The blueprint it offers matches

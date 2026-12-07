@@ -139,6 +139,9 @@ type Incident struct {
 	Service string `json:"service"`
 	// Workload is the Orrery workload the service resolved to, when known.
 	Workload string `json:"workload,omitempty"`
+	// Entity is the catalog entity its alert named, as blueprint:key, such
+	// as the subscription a budget covers, when the catalog knows it.
+	Entity string `json:"entity,omitempty"`
 	// GroupKey joins alerts into this incident.
 	GroupKey string `json:"group_key,omitempty"`
 	// Owner is the person who acknowledged it, or who it was assigned to.

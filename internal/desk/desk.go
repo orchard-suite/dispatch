@@ -14,6 +14,7 @@ import (
 
 	"github.com/orchard-suite/dispatch/internal/alertmanager"
 	"github.com/orchard-suite/dispatch/internal/annals"
+	"github.com/orchard-suite/dispatch/internal/azuremonitor"
 	"github.com/orchard-suite/dispatch/internal/incident"
 	"github.com/orchard-suite/dispatch/internal/metrics"
 	"github.com/orchard-suite/dispatch/internal/notice"
@@ -185,8 +186,16 @@ func (d *Desk) IngestAlerts(ctx context.Context, alerts []alertmanager.Alert, pr
 			}
 		}
 		key := incident.GroupKey(a.Name(), service)
-		// The catalog lookup is a network call, so it stays outside the transaction.
+		// The catalog lookups are network calls, so they stay outside the transaction.
 		workload := d.orrery.Workload(ctx, a.Labels["namespace"])
+		thing, named := d.orrery.AzureThing(ctx, a.Labels[azuremonitor.ResourceIDLabel])
+		entity := ""
+		if named {
+			entity = thing.Ref.ID()
+			if workload == "" {
+				workload = thing.Workload
+			}
+		}
 		var opened, reopened, resolved bool
 		var before incident.State
 		var inc incident.Incident
@@ -208,7 +217,7 @@ func (d *Desk) IngestAlerts(ctx context.Context, alerts []alertmanager.Alert, pr
 				sev := incident.ParseSeverity(a.Labels["severity"])
 				inc, err = d.Store.Insert(ctx, tx, incident.Incident{
 					Title: incident.TitleFor(a.Name(), a.Annotations), Severity: sev, State: incident.Open,
-					Service: service, Workload: workload, GroupKey: key, Source: incident.SourceAlertmanager,
+					Service: service, Workload: workload, Entity: entity, GroupKey: key, Source: incident.SourceAlertmanager,
 					AutoResolve: settings.AutoResolveInfo && sev == incident.Info, OpenedAt: now, UpdatedAt: now,
 				})
 				if err != nil {
@@ -244,6 +253,9 @@ func (d *Desk) IngestAlerts(ctx context.Context, alerts []alertmanager.Alert, pr
 			}
 			if inc.Workload == "" && workload != "" {
 				inc.Workload = workload
+			}
+			if inc.Entity == "" && entity != "" {
+				inc.Entity = entity
 			}
 			if a.Firing() {
 				if !opened {
@@ -296,7 +308,7 @@ func (d *Desk) IngestAlerts(ctx context.Context, alerts []alertmanager.Alert, pr
 			} else {
 				d.metrics.Alert(ctx, producer, "notice")
 			}
-			d.alertNotice(ctx, a, service, workload, producer, maintenance)
+			d.alertNotice(ctx, a, service, about(entity, workload), producer, maintenance)
 			continue
 		}
 		if inc.ID == 0 {
@@ -771,7 +783,7 @@ func (d *Desk) changed(ctx context.Context, inc incident.Incident, change incide
 // notice, threaded by its fingerprint: firing opens the thread, resolved
 // closes it. Repeats of the same firing are the same key, so they go
 // nowhere.
-func (d *Desk) alertNotice(ctx context.Context, a alertmanager.Alert, service, workload, producer string, maintenance bool) {
+func (d *Desk) alertNotice(ctx context.Context, a alertmanager.Alert, service string, entity *notice.Ref, producer string, maintenance bool) {
 	d.log.InfoContext(ctx, "alert sent as a notice: it pages nobody", "alertname", a.Name(), "component", service, "status", a.Status)
 	if d.outbox == nil {
 		return
@@ -802,9 +814,7 @@ func (d *Desk) alertNotice(ctx context.Context, a alertmanager.Alert, service, w
 	if strings.HasPrefix(a.GeneratorURL, "https://") || strings.HasPrefix(a.GeneratorURL, "http://") {
 		e.Links = []notice.Link{{Title: "Source", URL: a.GeneratorURL}}
 	}
-	if workload != "" {
-		e.Entity = &notice.Ref{Blueprint: "sw_workload", Key: workload}
-	}
+	e.Entity = entity
 	ctx = context.WithoutCancel(ctx)
 	go func() {
 		if _, err := d.outbox.Accept(ctx, e); err != nil {
@@ -820,8 +830,21 @@ func clipText(s string, n int) string {
 	return s[:n]
 }
 
+// about is the catalog entity an incident's events are about: the one
+// its alert named, which reaches its workload and program through its
+// relations, else its workload, else none.
+func about(entity, workload string) *notice.Ref {
+	if ref, ok := notice.ParseRef(entity); ok {
+		return &ref
+	}
+	if workload != "" {
+		return &notice.Ref{Blueprint: "sw_workload", Key: workload}
+	}
+	return nil
+}
+
 // announce gives the outbox an incident's change as an event, about the
-// workload it is on when the catalog knows it. It runs on its own, so a
+// entity or workload it is on when the catalog knows it. It runs on its own, so a
 // slow catalog never holds the change up.
 func (d *Desk) announce(ctx context.Context, kind string, inc incident.Incident, change incident.Event, by incident.Actor, title string) {
 	if d.outbox == nil {
@@ -840,9 +863,7 @@ func (d *Desk) announce(ctx context.Context, kind string, inc incident.Incident,
 	if by.Name() != Machine {
 		e.Facts = append(e.Facts, notice.Fact{Name: "By", Value: by.Name()})
 	}
-	if inc.Workload != "" {
-		e.Entity = &notice.Ref{Blueprint: "sw_workload", Key: inc.Workload}
-	}
+	e.Entity = about(inc.Entity, inc.Workload)
 	ctx = context.WithoutCancel(ctx)
 	go func() {
 		d.labelFromAlerts(ctx, inc.ID, e.Labels)
@@ -870,9 +891,7 @@ func (d *Desk) cleared(ctx context.Context, inc incident.Incident) {
 		Links:  []notice.Link{{Title: "Open the incident", URL: d.url(inc)}},
 		Labels: map[string]string{"service": inc.Service, "severity": string(inc.Severity), "state": string(inc.State), "phase": inc.Phase()},
 	}
-	if inc.Workload != "" {
-		e.Entity = &notice.Ref{Blueprint: "sw_workload", Key: inc.Workload}
-	}
+	e.Entity = about(inc.Entity, inc.Workload)
 	d.log.InfoContext(ctx, "incident cleared", "incident", inc.ID, "closes_at", inc.ClosesAt)
 	ctx = context.WithoutCancel(ctx)
 	go func() {

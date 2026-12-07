@@ -366,6 +366,9 @@ UPDATE changes SET at = ended_at WHERE ended_at IS NOT NULL;`,
 	`ALTER TABLE action_items RENAME COLUMN issue_url TO work_url;
 ALTER TABLE action_items ADD COLUMN work_item TEXT NOT NULL DEFAULT '';
 ALTER TABLE action_items ADD COLUMN work_wanted INTEGER NOT NULL DEFAULT 0;`,
+	// 15: an incident keeps the catalog entity its alert named, such as
+	// the subscription a budget covers.
+	`ALTER TABLE incidents ADD COLUMN entity TEXT NOT NULL DEFAULT '';`,
 }
 
 // upgrade runs the upgrades this database has not had, each in its own

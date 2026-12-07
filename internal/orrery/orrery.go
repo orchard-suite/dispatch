@@ -43,10 +43,11 @@ type Client struct {
 	log     *slog.Logger
 	outcome func(ctx context.Context, outcome string)
 
-	mu    sync.Mutex
-	cache map[string]cached
-	reach map[string]reached
-	edges map[string]edged
+	mu     sync.Mutex
+	cache  map[string]cached
+	reach  map[string]reached
+	edges  map[string]edged
+	things map[string]thinged
 
 	offerMu sync.Mutex
 	offered bool
@@ -70,7 +71,7 @@ func New(cfg Config, log *slog.Logger, outcome func(ctx context.Context, outcome
 	if cfg.Token == "" {
 		cfg.Token = cfg.PushToken
 	}
-	c := &Client{deskURL: cfg.DeskURL, log: log, outcome: outcome, cache: map[string]cached{}, reach: map[string]reached{}, edges: map[string]edged{}}
+	c := &Client{deskURL: cfg.DeskURL, log: log, outcome: outcome, cache: map[string]cached{}, reach: map[string]reached{}, edges: map[string]edged{}, things: map[string]thinged{}}
 	c.read = hub(cfg.URL, cfg.Token, log)
 	c.push = hub(cfg.URL, cfg.PushToken, log)
 	return c
@@ -507,4 +508,83 @@ func (c *Client) ChangeEvents(ctx context.Context, events []json.RawMessage) err
 	ctx, cancel := context.WithTimeout(ctx, pushFor)
 	defer cancel()
 	return c.push.Call(ctx, "POST", "/v1/ingest/change-events", map[string]any{"events": events}, nil)
+}
+
+// Thing is the catalog entity an Azure resource id names, and the
+// workload it relates to, when it relates to one.
+type Thing struct {
+	Ref      notice.Ref
+	Workload string
+}
+
+type thinged struct {
+	thing Thing
+	found bool
+	at    time.Time
+}
+
+// azureBlueprint is the kind of catalog entity an Azure resource id
+// names, by its shape: a subscription, a resource group, or a resource.
+// Any other scope, such as a billing account, names none.
+func azureBlueprint(id string) string {
+	parts := strings.Split(strings.Trim(id, "/"), "/")
+	if len(parts) < 2 || !strings.EqualFold(parts[0], "subscriptions") {
+		return ""
+	}
+	switch {
+	case len(parts) == 2:
+		return "azure_subscription"
+	case len(parts) == 4 && strings.EqualFold(parts[2], "resourceGroups"):
+		return "azure_resource_group"
+	case len(parts) > 4 && strings.EqualFold(parts[2], "resourceGroups") && strings.EqualFold(parts[4], "providers"):
+		return "azure_resource"
+	}
+	return ""
+}
+
+// AzureThing finds the entity whose resource_id is the Azure resource id,
+// compared as Azure compares ids, without regard to case. False when the
+// catalog holds none or cannot be read. Answers are cached briefly.
+func (c *Client) AzureThing(ctx context.Context, id string) (Thing, bool) {
+	id = strings.TrimRight(strings.TrimSpace(id), "/")
+	blueprint := azureBlueprint(id)
+	if !c.Resolves() || blueprint == "" {
+		return Thing{}, false
+	}
+	cacheKey := strings.ToLower(id)
+	c.mu.Lock()
+	if hit, ok := c.things[cacheKey]; ok && time.Since(hit.at) < cacheFor {
+		c.mu.Unlock()
+		return hit.thing, hit.found
+	}
+	c.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, lookupFor)
+	defer cancel()
+	// The hub's search is a substring without case; resource_id's eq holds case.
+	filter, _ := json.Marshal(map[string]string{"search": id})
+	q := url.Values{"blueprint": {blueprint}, "limit": {"50"}, "filter": {string(filter)}}
+	var page struct {
+		Entities []orrery.Record `json:"entities"`
+	}
+	if err := c.read.Call(ctx, "GET", "/v1/entities?"+q.Encode(), nil, &page); err != nil {
+		c.log.WarnContext(ctx, "orrery azure lookup failed", "resource", id, "error", err)
+		return Thing{}, false
+	}
+	var t Thing
+	found := false
+	for _, e := range page.Entities {
+		if strings.EqualFold(strings.TrimRight(e.String("resource_id"), "/"), id) {
+			t.Ref = notice.Ref{Blueprint: blueprint, Key: e.Key, Title: e.Title}
+			if w, ok := e.Related("workload"); ok {
+				t.Workload = w.Key
+			}
+			found = true
+			break
+		}
+	}
+	c.mu.Lock()
+	c.things[cacheKey] = thinged{thing: t, found: found, at: time.Now()}
+	c.mu.Unlock()
+	c.log.DebugContext(ctx, "orrery azure resource resolved", "resource", id, "entity", t.Ref.ID(), "found", found)
+	return t, found
 }

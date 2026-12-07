@@ -208,6 +208,9 @@ func (d *Desk) lentTools(ctx context.Context, inc incident.Incident) []lent {
 	ctx, cancel := context.WithTimeout(ctx, listFor)
 	defer cancel()
 	var entities []*notice.Ref
+	if ref, ok := notice.ParseRef(inc.Entity); ok {
+		entities = append(entities, &ref)
+	}
 	if inc.Workload != "" {
 		entities = append(entities, &notice.Ref{Blueprint: "sw_workload", Key: inc.Workload})
 	}

@@ -37,7 +37,7 @@ func TestAPrometheusAlertKeepsItsLabelsAndThreadsItsResolve(t *testing.T) {
 	if fired.Name() != "PersistentVolumeAlmostFull" || fired.Labels["namespace"] != "beacon-prod" || fired.Labels["notify"] != "sms" || fired.Labels["severity"] != "critical" {
 		t.Fatalf("labels %v", fired.Labels)
 	}
-	if fired.Labels["service"] != "" {
+	if fired.Labels["service"] != "" || fired.Labels[azuremonitor.ResourceIDLabel] != "" {
 		t.Errorf("a namespace names the service, not the resource: %v", fired.Labels)
 	}
 	if fired.Annotations["summary"] != "beacon-files in beacon-prod is 93% full" || fired.Annotations["value"] != "0.93" {
@@ -60,7 +60,8 @@ func TestAnyOtherAlertIsNamedByItsRuleAndResource(t *testing.T) {
 		"monitorCondition":"Fired","monitoringService":"Platform","description":"Storage above 80%",
 		"alertTargetIDs":["/subscriptions/s/resourceGroups/rg/providers/Microsoft.Sql/servers/DB-A"]},
 		"alertContext":{},"customProperties":{"notify":"sms","alertname":"ignored"}}}`).Alert()
-	want := map[string]string{"alertname": "db-storage-full", "severity": "warning", "service": "db-a", "azure_resource": "db-a", "notify": "sms"}
+	want := map[string]string{"alertname": "db-storage-full", "severity": "warning", "service": "db-a", "azure_resource": "db-a", "notify": "sms",
+		azuremonitor.ResourceIDLabel: "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Sql/servers/DB-A"}
 	for k, v := range want {
 		if a.Labels[k] != v {
 			t.Errorf("%s = %q, want %q (%v)", k, a.Labels[k], v, a.Labels)

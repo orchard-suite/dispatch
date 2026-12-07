@@ -69,6 +69,13 @@ paths:
         from Sev0 and Sev1 (critical), Sev2 (warning), or lower (info), and
         its service from the customProperties' service, else the resource it
         fired on. Custom properties become labels, so notify=sms can be added.
+        A Cost Management budget alert (monitoringService CostAlerts) is about
+        the scope its budget covers, the subscription or resource group: it is
+        named by its budget and the month it fired in, so a forecast and an
+        actual alert for one budget and month fold into one incident; an
+        actual alert is critical, a forecast a warning, and both page. The
+        resource id an alert names is looked up in the catalog by its
+        resource_id, and its events are about the entity found there.
         It then folds exactly as an Alertmanager alert does. The credential is
         the Entra token of the action group's secure webhook (Azure Monitor's
         app, for the desk's app, holding the ActionGroupsSecureWebhook role),
@@ -1263,6 +1270,11 @@ components:
         workload:
           type: string
           description: The Orrery workload the service resolved to, when known.
+        entity:
+          type: string
+          description: >-
+            The catalog entity its alert named, as blueprint:key, such as the
+            subscription a budget covers, when the catalog knows it.
         group_key:
           type: string
           description: What joins alerts into this incident.

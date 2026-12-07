@@ -1,0 +1,37 @@
+{
+  "schemaId": "azureMonitorCommonAlertSchema",
+  "data": {
+    "essentials": {
+      "monitoringService": "CostAlerts",
+      "firedDateTime": "FIRED",
+      "description": "Your spend for budget shop-monthly is now over your specified threshold.",
+      "essentialsVersion": "1.0",
+      "alertContextVersion": "1.0",
+      "alertId": "/subscriptions/aaaa0a0a-bb1b-cc2c-dd3d-eeeeee4e4e4e/providers/Microsoft.CostManagement/alerts/shop-alert",
+      "alertRule": null,
+      "severity": null,
+      "signalType": null,
+      "monitorCondition": CONDITION,
+      "alertTargetIDs": null,
+      "configurationItems": ["budgets"],
+      "originAlertId": null
+    },
+    "alertContext": {
+      "AlertCategory": "budgets",
+      "AlertData": {
+        "Scope": "SCOPE",
+        "ThresholdType": "THRESHOLD",
+        "BudgetType": "Cost",
+        "BudgetThreshold": "$500.00",
+        "NotificationThresholdAmount": "$400.00",
+        "BudgetName": "shop-monthly",
+        "BudgetId": "/subscriptions/aaaa0a0a-bb1b-cc2c-dd3d-eeeeee4e4e4e/providers/Microsoft.Consumption/budgets/shop-monthly",
+        "BudgetStartDate": "2026-01-01",
+        "BudgetCreator": "user@example.com",
+        "Unit": "USD",
+        "SpentAmount": "$412.50",
+        "ForecastedTotalForPeriod": "$620.00"
+      }
+    }
+  }
+}
