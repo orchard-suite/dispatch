@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.2.0](https://github.com/orchard-suite/dispatch/compare/v2.1.1...v2.2.0) (2026-12-07)
+
+### Features
+
+* **dispatch:** page the owner of a budget's scope ([34ad239](https://github.com/orchard-suite/dispatch/commit/34ad2399fd3d493d7e2106425c353a382a23e8eb))
+
+### Bug Fixes
+
+* **dispatch:** store times so they sort as text ([1635044](https://github.com/orchard-suite/dispatch/commit/16350445d574f8b08e52a644b1f63659294b8b58))
+
 ## [2.1.1](https://github.com/orchard-suite/dispatch/compare/v2.1.0...v2.1.1) (2026-12-04)
 
 ### Bug Fixes
