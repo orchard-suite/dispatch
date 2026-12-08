@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.5.0](https://github.com/orchard-suite/dispatch/compare/v2.4.0...v2.5.0) (2026-12-08)
+
+### Features
+
+* **dispatch:** pair each azure monitor tenant with its app ([01d5184](https://github.com/orchard-suite/dispatch/commit/01d5184d45fad5b2c617a2fc94811ddb0cbe2cf0))
+
 ## [2.4.0](https://github.com/orchard-suite/dispatch/compare/v2.3.0...v2.4.0) (2026-12-08)
 
 ### Features
