@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.0](https://github.com/orchard-suite/dispatch/compare/v2.3.0...v2.4.0) (2026-12-08)
+
+### Features
+
+* **dispatch:** escalate and label incident events ([3264b51](https://github.com/orchard-suite/dispatch/commit/3264b51b8d1b5e79b3a4ce7891e4ed37cae10ec0))
+
 ## [2.3.0](https://github.com/orchard-suite/dispatch/compare/v2.2.0...v2.3.0) (2026-12-08)
 
 ### Features
