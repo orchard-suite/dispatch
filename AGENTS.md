@@ -222,6 +222,12 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   itself.
 - Only an alert that pages (`incident.Pages`) opens or reopens an
   incident; any other alert is a notice. Most notices are not incidents.
+  Only an alert that pages raises an incident's severity, and only a
+  person lowers one. A rise is announced as `incident.escalated`.
+- An incident's events carry its alerts' labels as `labelFromAlerts` in
+  `internal/desk/desk.go` says (the leading alert is `incident.Leading`),
+  and the README's Notifications section names that rule. Change both
+  together.
 - A resolved alert never resolves an incident by itself. A person does,
   or one of the two machine rules in `internal/incident/model.go`:
   `ShouldAutoResolve` (an info incident with auto_resolve on, when its

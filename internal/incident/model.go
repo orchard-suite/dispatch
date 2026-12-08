@@ -45,6 +45,9 @@ func (s Severity) Rank() int {
 	return len(Severities)
 }
 
+// Raises says whether to is a worse severity than from.
+func Raises(to, from Severity) bool { return to.Rank() < from.Rank() }
+
 // State is where an incident stands. Open, then a person acknowledges it,
 // then mitigates (the bleeding stopped), then resolves (restored).
 type State string
@@ -199,6 +202,35 @@ type Alert struct {
 	Annotations map[string]string `json:"annotations"`
 	StartsAt    time.Time         `json:"starts_at"`
 	EndsAt      *time.Time        `json:"ends_at,omitempty"`
+}
+
+// Severity is the severity the alert's labels give it.
+func (a Alert) Severity() Severity { return ParseSeverity(a.Labels["severity"]) }
+
+// Leading is the alert that speaks for an incident: the worst of its
+// firing alerts, the newest of those when several are as bad. When none
+// fires, it is the worst and newest of them all. False when there are
+// none.
+func Leading(alerts []Alert) (Alert, bool) {
+	var lead Alert
+	found := false
+	for _, a := range alerts {
+		if !found || leads(a, lead) {
+			lead, found = a, true
+		}
+	}
+	return lead, found
+}
+
+// leads says whether a speaks for an incident before b.
+func leads(a, b Alert) bool {
+	if fa, fb := a.Status == "firing", b.Status == "firing"; fa != fb {
+		return fa
+	}
+	if ra, rb := a.Severity().Rank(), b.Severity().Rank(); ra != rb {
+		return ra < rb
+	}
+	return !a.StartsAt.Before(b.StartsAt)
 }
 
 // Event is one line of the timeline.

@@ -171,3 +171,76 @@ func TestAResourceGroupsBudgetReachesItsWorkloadsProgram(t *testing.T) {
 		t.Fatalf("the program's chain is paged: %+v", list)
 	}
 }
+
+// kinds lists the kinds of the events a person's list holds.
+func kinds(list []store.InboxLine) map[string]int {
+	out := map[string]int{}
+	for _, l := range list {
+		out[l.Event.Kind]++
+	}
+	return out
+}
+
+func TestASubscriptionTakesActualBudgetOverrunsAlone(t *testing.T) {
+	d := budgetDesk(t)
+	ctx := context.Background()
+	follow := func(person string, match map[string]string) {
+		t.Helper()
+		if _, err := d.outbox.AddSubscription(ctx, notice.Subscription{Target: &notice.Target{Person: person},
+			Topics: []string{"incident.opened", "incident.escalated"}, Match: match}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	follow("overruns@example.com", map[string]string{"threshold_type": "actual"})
+	follow("forecasts@example.com", map[string]string{"threshold_type": "forecasted"})
+	follow("budgets@example.com", map[string]string{"budget": "?*"})
+	start := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+
+	res, err := d.IngestAlerts(ctx, []alertmanager.Alert{budget(t, "Forecasted", shopSubscription, start)}, "azure-monitor")
+	if err != nil || len(res.Opened) != 1 {
+		t.Fatalf("a forecast opens an incident: %+v %v", res, err)
+	}
+	forecast := res.Opened[0]
+	if list := settle(t, d.Store, "forecasts@example.com", 1); len(list) != 1 || list[0].Event.Kind != "incident.opened" ||
+		list[0].Event.Labels["budget"] != "shop-monthly" || list[0].Event.Labels["threshold_type"] != "forecasted" {
+		t.Fatalf("the forecast's opened event carries its budget labels: %+v", list)
+	}
+
+	advance(d, 48*time.Hour)
+	res, err = d.IngestAlerts(ctx, []alertmanager.Alert{budget(t, "Actual", shopSubscription, start.Add(48*time.Hour))}, "azure-monitor")
+	if err != nil || len(res.Updated) != 1 || res.Updated[0] != forecast {
+		t.Fatalf("the month's actual alert folds into the forecast's incident: %+v %v", res, err)
+	}
+	if inc, _ := d.Store.Get(ctx, d.Store.DB(), forecast); inc.Severity != incident.Critical {
+		t.Fatalf("the actual alert raises the incident to critical: %+v", inc)
+	}
+	list := settle(t, d.Store, "overruns@example.com", 1)
+	if len(list) != 1 || list[0].Event.Kind != "incident.escalated" || list[0].Event.Severity != "critical" ||
+		list[0].Event.Labels["threshold_type"] != "actual" || list[0].Event.Labels["severity"] != "critical" {
+		t.Fatalf("the overrun reaches its subscription when it joins the forecast's incident: %+v", list)
+	}
+
+	res, _ = d.IngestAlerts(ctx, []alertmanager.Alert{budget(t, "Actual", shopSubscription, start.AddDate(0, 1, 0))}, "azure-monitor")
+	if len(res.Opened) != 1 {
+		t.Fatalf("next month's actual alert opens its own incident: %+v", res)
+	}
+	list = settle(t, d.Store, "overruns@example.com", 2)
+	if got := kinds(list); len(list) != 2 || got["incident.opened"] != 1 || got["incident.escalated"] != 1 {
+		t.Fatalf("an actual alert's own incident reaches the subscription as it opens: %+v", got)
+	}
+
+	other := only(payload(t, "alertmanager_firing.json"), "CometSilent")
+	if res, _ := d.IngestAlertmanager(ctx, other, "alertmanager"); len(res.Opened) != 1 {
+		t.Fatalf("a plain alert opens: %+v", res)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if list, _ := d.Store.Inbox(ctx, "overruns@example.com", 50); len(list) != 2 {
+		t.Errorf("neither the forecast nor a plain alert reaches the overrun subscription: %+v", kinds(list))
+	}
+	if list, _ := d.Store.Inbox(ctx, "forecasts@example.com", 50); len(list) != 1 {
+		t.Errorf("only the forecast reaches the forecast subscription: %+v", kinds(list))
+	}
+	if list, _ := d.Store.Inbox(ctx, "budgets@example.com", 50); len(list) != 3 {
+		t.Errorf("every budget event and no plain one reaches budget=?*: %+v", kinds(list))
+	}
+}

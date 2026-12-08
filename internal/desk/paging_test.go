@@ -219,3 +219,52 @@ func TestACriticalWhoseAlertsStoppedIsSettlingAndSaysSoOnce(t *testing.T) {
 		t.Errorf("window off: %+v", inc)
 	}
 }
+
+func TestRaisingASeverityIsAnnouncedAndLoweringItIsNot(t *testing.T) {
+	d, box := newDeskWithBox(t)
+	ctx := context.Background()
+	if _, err := box.AddSubscription(ctx, notice.Subscription{Target: &notice.Target{Person: "worse@example.com"}, Topics: []string{"incident.escalated"}}); err != nil {
+		t.Fatal(err)
+	}
+	inc, err := d.Open(ctx, OpenRequest{Title: "Slow checkout", Severity: incident.Warning, Service: "shop"}, incident.SourceDesk, incident.Person("ann@example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.SetSeverity(ctx, inc.ID, incident.Info, "ann@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.SetSeverity(ctx, inc.ID, incident.Critical, "ann@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	list := settle(t, d.Store, "worse@example.com", 1)
+	time.Sleep(50 * time.Millisecond)
+	if again, _ := d.Store.Inbox(ctx, "worse@example.com", 50); len(list) != 1 || len(again) != 1 || list[0].Event.Severity != "critical" {
+		t.Fatalf("only the rise to critical is announced: %+v", again)
+	}
+}
+
+func TestAWorseAlertThatPagesNobodyLeavesTheSeverity(t *testing.T) {
+	d, _ := newDeskWithBox(t)
+	ctx := context.Background()
+	opened := only(payload(t, "alertmanager_firing.json"), "CometSilent")
+	opened.Alerts[0].Labels["severity"] = "warning"
+	opened.Alerts[0].Labels["page"] = "true"
+	res, _ := d.IngestAlertmanager(ctx, opened, "alertmanager")
+	if len(res.Opened) != 1 {
+		t.Fatalf("opens: %+v", res)
+	}
+	if err := d.Store.SaveSettings(ctx, func() store.Settings {
+		s, _ := d.Store.Settings(ctx)
+		s.Routes = []incident.Route{{Match: map[string]string{"alertname": "CometSilent", "severity": "critical"}, Action: incident.Quiet}}
+		return s
+	}()); err != nil {
+		t.Fatal(err)
+	}
+	worse := only(payload(t, "alertmanager_firing.json"), "CometSilent")
+	worse.Alerts[0].Labels["severity"] = "critical"
+	worse.Alerts[0].Fingerprint = "worse"
+	d.IngestAlertmanager(ctx, worse, "alertmanager")
+	if inc, _ := d.Store.Get(ctx, d.Store.DB(), res.Opened[0]); inc.Severity != incident.Warning || inc.Alerts != 2 {
+		t.Errorf("a critical alert a route made a notice joins and raises nothing: %+v", inc)
+	}
+}

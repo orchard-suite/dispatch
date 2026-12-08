@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
@@ -198,6 +199,9 @@ func (d *Desk) IngestAlerts(ctx context.Context, alerts []alertmanager.Alert, pr
 		}
 		var opened, reopened, resolved bool
 		var before incident.State
+		// rise is the timeline row of a severity a worse alert raised, and was the severity before it.
+		var rise incident.Event
+		var was incident.Severity
 		var inc incident.Incident
 		// change is the timeline row of a state change, which keys its annals event.
 		var change incident.Event
@@ -263,6 +267,12 @@ func (d *Desk) IngestAlerts(ctx context.Context, alerts []alertmanager.Alert, pr
 						return err
 					}
 				}
+				if sev := incident.ParseSeverity(a.Labels["severity"]); pages && incident.Raises(sev, inc.Severity) {
+					was, inc.Severity = inc.Severity, sev
+					if rise, err = d.event(ctx, tx, inc.ID, now, incident.EventSeverity, Machine, "Severity raised to "+string(sev)+": "+a.Name()+" firing"); err != nil {
+						return err
+					}
+				}
 				if inc.State == incident.Resolved {
 					before = inc.State
 					inc.State = incident.Open
@@ -316,6 +326,9 @@ func (d *Desk) IngestAlerts(ctx context.Context, alerts []alertmanager.Alert, pr
 			continue
 		}
 		d.metrics.Alert(ctx, producer, "incident")
+		if rise.ID != 0 {
+			d.escalated(ctx, inc, rise, was, fromAlertmanager)
+		}
 		switch {
 		case opened:
 			res.Opened = append(res.Opened, inc.ID)
@@ -498,13 +511,18 @@ func (d *Desk) Assign(ctx context.Context, id int64, owner, actor string) (incid
 	})
 }
 
-// SetSeverity changes the severity.
+// SetSeverity changes the severity. A rise is announced.
 func (d *Desk) SetSeverity(ctx context.Context, id int64, sev incident.Severity, actor string) (incident.Incident, error) {
 	sev = incident.ParseSeverity(string(sev))
-	return d.edit(ctx, id, incident.EventSeverity, actor, "Severity set to "+string(sev)+" by "+actor, func(_ *sql.Tx, i *incident.Incident) error {
-		i.Severity = sev
+	var was incident.Severity
+	inc, change, err := d.editEvent(ctx, id, incident.EventSeverity, actor, "Severity set to "+string(sev)+" by "+actor, func(_ *sql.Tx, i *incident.Incident) error {
+		was, i.Severity = i.Severity, sev
 		return nil
 	})
+	if err == nil && incident.Raises(sev, was) {
+		d.escalated(ctx, inc, change, was, incident.Person(actor))
+	}
+	return inc, err
 }
 
 // SetPublic puts the incident's title on the status page, or takes it off.
@@ -703,8 +721,15 @@ func (d *Desk) Components(ctx context.Context, window string) ([]Component, outc
 }
 
 func (d *Desk) edit(ctx context.Context, id int64, kind incident.EventKind, actor, text string, fn func(*sql.Tx, *incident.Incident) error) (incident.Incident, error) {
+	inc, _, err := d.editEvent(ctx, id, kind, actor, text, fn)
+	return inc, err
+}
+
+// editEvent is edit that also answers the timeline row it wrote.
+func (d *Desk) editEvent(ctx context.Context, id int64, kind incident.EventKind, actor, text string, fn func(*sql.Tx, *incident.Incident) error) (incident.Incident, incident.Event, error) {
 	now := d.Now()
 	var inc incident.Incident
+	var change incident.Event
 	err := d.Store.Tx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if inc, err = d.Store.Get(ctx, tx, id); err != nil {
@@ -717,7 +742,7 @@ func (d *Desk) edit(ctx context.Context, id int64, kind incident.EventKind, acto
 		if err := d.Store.Update(ctx, tx, inc); err != nil {
 			return err
 		}
-		if _, err := d.event(ctx, tx, id, now, kind, actor, text); err != nil {
+		if change, err = d.event(ctx, tx, id, now, kind, actor, text); err != nil {
 			return err
 		}
 		inc, err = d.Store.Get(ctx, tx, id)
@@ -726,7 +751,7 @@ func (d *Desk) edit(ctx context.Context, id int64, kind incident.EventKind, acto
 	if err == nil {
 		d.orrery.Push(ctx, inc)
 	}
-	return inc, err
+	return inc, change, err
 }
 
 func (d *Desk) event(ctx context.Context, tx *sql.Tx, id int64, at time.Time, kind incident.EventKind, actor, text string) (incident.Event, error) {
@@ -745,14 +770,21 @@ func (d *Desk) opened(ctx context.Context, inc incident.Incident, change inciden
 	d.annals.Opened(ctx, inc, change, by)
 	d.announce(ctx, "incident.opened", inc, change, by, fmt.Sprintf("#%d %s", inc.ID, inc.Title))
 	d.tellFollowers(ctx, inc, "We are looking into it.", fmt.Sprintf("%d:%d", inc.ID, change.ID))
-	if d.rooms != nil && inc.Severity.Rank() <= d.roomsFrom.Rank() {
-		ctx := context.WithoutCancel(ctx)
-		go func() {
-			if _, err := d.OpenRoom(ctx, inc.ID); err != nil {
-				d.log.WarnContext(ctx, "incident room not opened", "incident", inc.ID, "error", err)
-			}
-		}()
+	d.roomIfSevere(ctx, inc)
+}
+
+// roomIfSevere opens the incident's room when its severity is one rooms
+// open from. A room that is open stays the room.
+func (d *Desk) roomIfSevere(ctx context.Context, inc incident.Incident) {
+	if d.rooms == nil || inc.Severity.Rank() > d.roomsFrom.Rank() {
+		return
 	}
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		if _, err := d.OpenRoom(ctx, inc.ID); err != nil {
+			d.log.WarnContext(ctx, "incident room not opened", "incident", inc.ID, "error", err)
+		}
+	}()
 }
 
 func (d *Desk) changed(ctx context.Context, inc incident.Incident, change incident.Event, from incident.State, by incident.Actor) {
@@ -779,6 +811,18 @@ func (d *Desk) changed(ctx context.Context, inc incident.Incident, change incide
 	d.postRoom(ctx, inc, fmt.Sprintf("#%d is %s", inc.ID, inc.State), change.Text)
 }
 
+// escalated tells subscribers an incident's severity rose, from was to
+// what it is now, so whoever follows the worse kind of trouble hears of an
+// incident that opened as a lesser one.
+func (d *Desk) escalated(ctx context.Context, inc incident.Incident, change incident.Event, was incident.Severity, by incident.Actor) {
+	d.log.InfoContext(ctx, "incident escalated", "incident", inc.ID, "from", was, "severity", inc.Severity, "component", inc.Service, "by", by.Name())
+	d.announce(ctx, "incident.escalated", inc, change, by, fmt.Sprintf("#%d %s is %s now", inc.ID, inc.Title, inc.Severity))
+	d.postRoom(ctx, inc, fmt.Sprintf("#%d is %s now", inc.ID, inc.Severity), change.Text)
+	if inc.State != incident.Resolved {
+		d.roomIfSevere(ctx, inc)
+	}
+}
+
 // alertNotice sends an alert that pages nobody to the channels as a
 // notice, threaded by its fingerprint: firing opens the thread, resolved
 // closes it. Repeats of the same firing are the same key, so they go
@@ -797,7 +841,7 @@ func (d *Desk) alertNotice(ctx context.Context, a alertmanager.Alert, service st
 		labels["maintenance"] = "true"
 	}
 	for k, v := range a.Labels {
-		if len(labels) >= 30 {
+		if len(labels) >= notice.MaxLabels {
 			break
 		}
 		if _, set := labels[k]; !set {
@@ -895,6 +939,7 @@ func (d *Desk) cleared(ctx context.Context, inc incident.Incident) {
 	d.log.InfoContext(ctx, "incident cleared", "incident", inc.ID, "closes_at", inc.ClosesAt)
 	ctx = context.WithoutCancel(ctx)
 	go func() {
+		d.labelFromAlerts(ctx, inc.ID, e.Labels)
 		if _, err := d.outbox.Accept(ctx, e); err != nil {
 			d.log.ErrorContext(ctx, "cleared notice not taken", "incident", inc.ID, "error", err)
 		}
@@ -902,22 +947,40 @@ func (d *Desk) cleared(ctx context.Context, inc incident.Incident) {
 }
 
 // pagingLabels are the alert labels that say how an incident should reach
-// people, carried onto its events so a subscription can match them.
+// people. An incident's events carry them from any of its alerts.
 var pagingLabels = []string{"notify", "page"}
 
-// labelFromAlerts copies the paging labels any of an incident's alerts
-// carries onto its event's labels.
+// labelFromAlerts gives an incident's event the labels of its alerts, so a
+// subscription can match them. The event's own labels (service, severity,
+// state) stay. Then come the paging labels any alert carries, then every
+// label of the leading alert (incident.Leading), up to the most an event
+// holds.
 func (d *Desk) labelFromAlerts(ctx context.Context, id int64, labels map[string]string) {
 	alerts, err := d.Store.Alerts(ctx, id)
 	if err != nil {
 		d.log.WarnContext(ctx, "incident's alerts not read for its event", "incident", id, "error", err)
 		return
 	}
+	put := func(k, v string) {
+		if _, set := labels[k]; !set && v != "" && len(labels) < notice.MaxLabels {
+			labels[k] = v
+		}
+	}
 	for _, a := range alerts {
 		for _, k := range pagingLabels {
-			if v := a.Labels[k]; v != "" && labels[k] == "" {
-				labels[k] = v
-			}
+			put(k, a.Labels[k])
 		}
+	}
+	lead, ok := incident.Leading(alerts)
+	if !ok {
+		return
+	}
+	keys := make([]string, 0, len(lead.Labels))
+	for k := range lead.Labels {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		put(k, lead.Labels[k])
 	}
 }

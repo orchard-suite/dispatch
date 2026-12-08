@@ -115,3 +115,29 @@ func TestTitleAndAge(t *testing.T) {
 		t.Error("age of a resolved incident stops at resolution")
 	}
 }
+
+func TestTheLeadingAlertIsTheWorstFiringThenTheNewest(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	alert := func(name, status, sev string, hours int) Alert {
+		return Alert{Name: name, Status: status, Labels: map[string]string{"severity": sev}, StartsAt: at.Add(time.Duration(hours) * time.Hour)}
+	}
+	cases := []struct {
+		name   string
+		alerts []Alert
+		want   string
+	}{
+		{"a worse alert leads an older lesser one", []Alert{alert("forecast", "firing", "warning", 0), alert("actual", "firing", "critical", 1)}, "actual"},
+		{"a lesser alert never takes the lead from a worse one", []Alert{alert("actual", "firing", "critical", 0), alert("forecast", "firing", "warning", 1)}, "actual"},
+		{"the newest leads among equals", []Alert{alert("old", "firing", "critical", 0), alert("new", "firing", "critical", 1)}, "new"},
+		{"a firing alert leads a worse resolved one", []Alert{alert("gone", "resolved", "critical", 2), alert("here", "firing", "info", 0)}, "here"},
+		{"with none firing, the worst leads", []Alert{alert("worst", "resolved", "critical", 0), alert("mild", "resolved", "warning", 1)}, "worst"},
+	}
+	for _, c := range cases {
+		if got, ok := Leading(c.alerts); !ok || got.Name != c.want {
+			t.Errorf("%s: got %q", c.name, got.Name)
+		}
+	}
+	if _, ok := Leading(nil); ok {
+		t.Error("no alerts lead nothing")
+	}
+}

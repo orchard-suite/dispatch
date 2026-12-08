@@ -89,6 +89,9 @@ type Event struct {
 	At     time.Time `json:"at"`
 }
 
+// MaxLabels is the most labels an event holds.
+const MaxLabels = 30
+
 // MaxPage is the most bytes of HTML an event's page may hold.
 const MaxPage = 256 << 10
 
@@ -124,8 +127,8 @@ func (e Event) Validate() error {
 		return bad("at most 5 links")
 	case len(e.Actions) > 3:
 		return bad("at most 3 actions")
-	case len(e.Labels) > 30:
-		return bad("at most 30 labels")
+	case len(e.Labels) > MaxLabels:
+		return bad("at most %d labels", MaxLabels)
 	case e.Entity != nil && (e.Entity.Blueprint == "" || e.Entity.Key == ""):
 		return bad("entity needs a blueprint and a key")
 	case len(e.To) > 20:
@@ -295,6 +298,7 @@ func (s Subscription) Takes(e Event, reach func() []string) bool {
 var Topics = []struct{ Kind, Means string }{
 	{"incident.opened", "An incident opened"},
 	{"incident.state_changed", "An incident was acknowledged, mitigated, resolved, or reopened"},
+	{"incident.escalated", "An incident's severity rose: a worse alert joined it, or someone raised it"},
 	{"incident.cleared", "Every alert of an incident stopped; it closes itself unless one fires again"},
 	{"action.requested", "Someone ran a self-service action"},
 	{"action.awaiting_approval", "A run waits for someone to approve it"},

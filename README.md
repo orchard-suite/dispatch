@@ -80,9 +80,13 @@ it instead of mine, unowned, or others, and Orrery's entity shows phase
 `settling`. When its last alert stops the desk sends `incident.cleared`
 once, saying when it closes.
 
-An incident's events carry the `notify` and `page` labels of its alerts,
-so a subscription can match them: `match: {notify: sms}` reaches only the
-incidents an alert asked to text about.
+An incident's events carry the labels of its alerts, so a subscription
+can match them (Notifications below). `match: {notify: sms}` reaches only
+the incidents an alert asked to text about.
+
+An alert that pages and is worse than its incident raises the incident's
+severity to its own, with a line on the timeline saying which alert did.
+Nothing lowers a severity but a person.
 
 ## The desk
 
@@ -203,7 +207,7 @@ the Entra token of an Azure Monitor action group's secure webhook.
 | Route | Does |
 | --- | --- |
 | `POST /v1/alertmanager` | Alertmanager's webhook receiver. Body: the version 4 payload. Answers which incidents it opened, updated, reopened, or resolved. |
-| `POST /v1/azuremonitor` | An Azure Monitor action group's webhook, in the common alert schema. A Prometheus rule group's alert keeps its labels and annotations; any other alert is named by its rule, takes its severity from Sev0 and Sev1 (critical), Sev2 (warning), or lower (info), and its service from the `service` custom property, else the resource it fired on. Custom properties become labels, so an action rule can add `notify=sms`. A Cost Management budget alert (`monitoringService` `CostAlerts`) names no rule or target: it is about the scope its budget covers (the subscription, or the resource group when the scope names one), its title names the budget, actual or forecast, and the amounts, and its name is the budget and the month it fired in, so a forecast and a later actual alert for one budget and month fold into one incident. An actual alert is critical and a forecast a warning; both page (`page=true`), and a route may rate or quiet them. The Azure resource id an alert is about (the first target, or a budget's scope) is the `azure_resource_id` label; the desk finds the catalog entity whose `resource_id` it is (a subscription, a resource group, or a resource), keeps it on the incident, and makes its events about it, so a subscription anchored on that entity, or on anything it reaches, such as its workload's program, takes them. It then folds as an Alertmanager alert does. Point a secure webhook (Entra auth) at it with `AZURE_MONITOR_APP_ID` set: the token must be Azure Monitor's app's, for that app, holding its `ActionGroupsSecureWebhook` role, from a tenant `AZURE_MONITOR_TENANT_ID` lists. |
+| `POST /v1/azuremonitor` | An Azure Monitor action group's webhook, in the common alert schema. A Prometheus rule group's alert keeps its labels and annotations; any other alert is named by its rule, takes its severity from Sev0 and Sev1 (critical), Sev2 (warning), or lower (info), and its service from the `service` custom property, else the resource it fired on. Custom properties become labels, so an action rule can add `notify=sms`. A Cost Management budget alert (`monitoringService` `CostAlerts`) names no rule or target: it is about the scope its budget covers (the subscription, or the resource group when the scope names one), its title names the budget, actual or forecast, and the amounts, and its name is the budget and the month it fired in, so a forecast and a later actual alert for one budget and month fold into one incident. An actual alert is critical and a forecast a warning; both page (`page=true`), and a route may rate or quiet them. It is labelled `budget` (the budget's name) and `threshold_type` (`actual` or `forecasted`), and an incident's events carry them, so a subscription can take budget incidents (`budget=?*`) or overruns alone (`threshold_type=actual`, with topics `incident.opened` and `incident.escalated`: an actual alert that joins a forecast's incident raises it to critical and sends `incident.escalated`). The Azure resource id an alert is about (the first target, or a budget's scope) is the `azure_resource_id` label; the desk finds the catalog entity whose `resource_id` it is (a subscription, a resource group, or a resource), keeps it on the incident, and makes its events about it, so a subscription anchored on that entity, or on anything it reaches, such as its workload's program, takes them. It then folds as an Alertmanager alert does. Point a secure webhook (Entra auth) at it with `AZURE_MONITOR_APP_ID` set: the token must be Azure Monitor's app's, for that app, holding its `ActionGroupsSecureWebhook` role, from a tenant `AZURE_MONITOR_TENANT_ID` lists. |
 | `POST /v1/incidents` | Open an incident. Body: `{"title","severity","service","description","public"}`. |
 | `GET /v1/incidents` | List. Query: `state=open,acknowledged`, `service=`, `severity=`, `q=` (title, service, owner, or id), `limit=`. |
 | `GET /v1/incidents/{id}` | One incident with its alerts, timeline, postmortem, and action items. |
@@ -382,9 +386,24 @@ A product sends what happened as an **event** (`POST /v1/events`); a
   did what; a refusal shows only to the person who clicked. Only the
   producer named by `BOT_ACTS_FOR` gets buttons; a `teams` webhook card
   never has them.
-- The desk's own incidents are events too: `incident.opened` and
-  `incident.state_changed`, about the Orrery workload when the namespace
-  resolved to one, labelled `service`, `severity`, and `state`.
+- The desk's own incidents are events too: `incident.opened`,
+  `incident.state_changed`, `incident.cleared`, and `incident.escalated`,
+  which says an incident's severity rose, because a worse alert joined it
+  or a person raised it. Each is about the incident's catalog entity, else
+  its Orrery workload. Each is labelled `service`, `severity`, and `state`
+  (the incident's own), then `notify` and `page` from any of its alerts,
+  then every other label of its **leading alert**: the worst of its firing
+  alerts, the newest of those when several are as bad, up to 30 labels in
+  all. A subscription matches any of them. A label glob of `*` also takes
+  an event that lacks the label; `?*` takes only one that has it.
+- A subscription that wants a kind of trouble whatever the incident opened
+  as takes `incident.opened` and `incident.escalated`. A Cost Management
+  budget alert, for one, is labelled `budget` and `threshold_type`
+  (`actual` or `forecasted`), and a month's forecast and actual alerts are
+  one incident. So topics `incident.opened` and `incident.escalated` with
+  labels `threshold_type=actual` take every budget overrun once: as it
+  opens, or as its actual alert raises the forecast's incident to
+  critical. They take no forecast and no other alert.
 
 Admins manage channels and subscriptions, and read the newest deliveries,
 on **Notifications**. One replica sends; the store is one SQLite file.
