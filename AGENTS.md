@@ -38,10 +38,11 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   the common alert schema into the desk's alert (`budget.go` reads a Cost
   Management budget alert: its thing is its scope, its name its budget and
   month), and its `Door` checks the
-  Entra token a secure webhook carries: Azure Monitor's app, for the app in
-  `AZURE_MONITOR_APP_ID`, holding the `ActionGroupsSecureWebhook` role,
-  from a tenant in `AZURE_MONITOR_TENANT_ID` (a comma-separated list),
-  issued and signed by that same tenant.
+  Entra token a secure webhook carries: Azure Monitor's app, from a
+  tenant in `AZURE_MONITOR_TENANT_ID` (a comma-separated list; an entry
+  `<tenant>=<app>` names that tenant's own app, a bare tenant takes
+  `AZURE_MONITOR_APP_ID`), for that tenant's app, holding the
+  `ActionGroupsSecureWebhook` role, issued and signed by that same tenant.
   `azuremonitortest` stands in for Entra in tests.
 - `internal/signed` checks a JWT another service signed with a key from
   its OpenID key set (shape, RS256, time). The Teams bot's and Azure

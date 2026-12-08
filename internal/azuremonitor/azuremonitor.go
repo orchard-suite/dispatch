@@ -256,44 +256,68 @@ const (
 var ErrRefused = errors.New("not an Azure Monitor token for this desk")
 
 // Door checks a secure webhook's token: signed by Entra for one of the
-// listed tenants, issued to Azure Monitor's app, for the desk's app,
-// holding its role. A multi-tenant desk app consented into several
-// tenants gets tokens from each, and each tenant's are checked against
-// that tenant's own keys.
+// listed tenants, issued to Azure Monitor's app, for that tenant's desk
+// app, holding its role. Azure Monitor lets an action group point only
+// at an app in its own tenant that its creator owns, so each tenant may
+// name its own app; one multi-tenant app may also serve several. Each
+// tenant's tokens are checked against that tenant's own keys and app.
 type Door struct {
-	appID   string
-	tenants map[string]*signed.Keys
+	tenants map[string]tenantDoor
 }
 
-// DoorConfig is the desk's app and the tenants whose action groups may
-// call it. LoginURL is Microsoft's public cloud when empty; tests point it
-// at their own server.
+// tenantDoor is one listed tenant: the app its tokens must be for, and
+// its keys.
+type tenantDoor struct {
+	app  string
+	keys *signed.Keys
+}
+
+// DoorConfig is the tenants whose action groups may call the desk, each
+// with the desk app its tokens must be for. LoginURL is Microsoft's
+// public cloud when empty; tests point it at their own server.
 type DoorConfig struct {
-	AppID     string
-	TenantIDs []string
-	LoginURL  string
-	Client    *http.Client
-	Now       func() time.Time
+	Apps     map[string]string
+	LoginURL string
+	Client   *http.Client
+	Now      func() time.Time
 }
 
-// Tenants reads a comma-separated list of tenant ids, such as
-// AZURE_MONITOR_TENANT_ID, dropping blanks and repeats.
-func Tenants(list string) []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, t := range strings.Split(list, ",") {
-		if t = strings.TrimSpace(t); t != "" && !seen[t] {
-			seen[t] = true
-			out = append(out, t)
+// Tenants reads a comma-separated list of tenants, such as
+// AZURE_MONITOR_TENANT_ID, into each tenant's app. An entry is a tenant
+// id, which takes app, or `<tenant id>=<app id>`, which names its own.
+// Blanks and repeats are dropped. A tenant with no app, or named twice
+// with two apps, is an error.
+func Tenants(list, app string) (map[string]string, error) {
+	apps := map[string]string{}
+	for _, entry := range strings.Split(list, ",") {
+		tenant, own, pairs := strings.Cut(entry, "=")
+		tenant, own = strings.TrimSpace(tenant), strings.TrimSpace(own)
+		if tenant == "" && !pairs {
+			continue
 		}
+		want := app
+		if pairs {
+			want = own
+		}
+		switch {
+		case tenant == "":
+			return nil, fmt.Errorf("the tenant entry %q names no tenant", strings.TrimSpace(entry))
+		case want == "" && pairs:
+			return nil, fmt.Errorf("tenant %q names an empty app", tenant)
+		case want == "":
+			return nil, fmt.Errorf("tenant %q names no app and no default app is set", tenant)
+		case apps[tenant] != "" && apps[tenant] != want:
+			return nil, fmt.Errorf("tenant %q is listed with two apps", tenant)
+		}
+		apps[tenant] = want
 	}
-	return out
+	return apps, nil
 }
 
 // NewDoor makes the door. It reads nothing until a token comes.
 func NewDoor(cfg DoorConfig) (*Door, error) {
-	if cfg.AppID == "" || len(cfg.TenantIDs) == 0 {
-		return nil, errors.New("the Azure Monitor door needs the desk's app id and at least one tenant")
+	if len(cfg.Apps) == 0 {
+		return nil, errors.New("the Azure Monitor door needs at least one tenant and its app")
 	}
 	if cfg.LoginURL == "" {
 		cfg.LoginURL = "https://login.microsoftonline.com"
@@ -304,13 +328,16 @@ func NewDoor(cfg DoorConfig) (*Door, error) {
 	if cfg.Client == nil {
 		cfg.Client = &http.Client{Timeout: 20 * time.Second}
 	}
-	d := &Door{appID: cfg.AppID, tenants: map[string]*signed.Keys{}}
-	for _, tenant := range cfg.TenantIDs {
-		if tenant == "" {
+	d := &Door{tenants: map[string]tenantDoor{}}
+	for tenant, app := range cfg.Apps {
+		switch {
+		case tenant == "":
 			return nil, errors.New("the Azure Monitor door was given an empty tenant")
+		case app == "":
+			return nil, fmt.Errorf("the Azure Monitor door was given no app for tenant %q", tenant)
 		}
 		openID := strings.TrimRight(cfg.LoginURL, "/") + "/" + tenant + "/v2.0/.well-known/openid-configuration"
-		d.tenants[tenant] = signed.NewKeys(openID, cfg.Client, cfg.Now)
+		d.tenants[tenant] = tenantDoor{app: app, keys: signed.NewKeys(openID, cfg.Client, cfg.Now)}
 	}
 	return d, nil
 }
@@ -320,7 +347,7 @@ const maxTenantShown = 64
 
 // Check admits an Authorization header whose token Entra signed for one
 // of the listed tenants, issued by that same tenant, for Azure Monitor's
-// app, to the desk's app, with the role. A refusal wraps ErrRefused and
+// app, to that tenant's desk app, with the role. A refusal wraps ErrRefused and
 // names the token's tenant; a failure to read Entra's keys does not wrap
 // it.
 func (d *Door) Check(ctx context.Context, authorization string) error {
@@ -329,14 +356,14 @@ func (d *Door) Check(ctx context.Context, authorization string) error {
 		return fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	tenant := peeked.Text("tid")
-	keys, listed := d.tenants[tenant]
+	td, listed := d.tenants[tenant]
 	if !listed {
 		if len(tenant) > maxTenantShown {
 			tenant = tenant[:maxTenantShown]
 		}
 		return fmt.Errorf("%w: tenant %q is not listed", ErrRefused, tenant)
 	}
-	claims, err := keys.Check(ctx, authorization)
+	claims, err := td.keys.Check(ctx, authorization)
 	switch {
 	case errors.Is(err, signed.ErrRefused):
 		return fmt.Errorf("%w: tenant %q: %w", ErrRefused, tenant, err)
@@ -346,7 +373,7 @@ func (d *Door) Check(ctx context.Context, authorization string) error {
 		return fmt.Errorf("%w: tenant %q: another tenant", ErrRefused, tenant)
 	case claims.Text("iss") != "https://sts.windows.net/"+tenant+"/" && claims.Text("iss") != "https://login.microsoftonline.com/"+tenant+"/v2.0":
 		return fmt.Errorf("%w: tenant %q: issued by %q", ErrRefused, tenant, claims.Text("iss"))
-	case !claims.For(d.appID) && !claims.For("api://"+d.appID):
+	case !claims.For(td.app) && !claims.For("api://"+td.app):
 		return fmt.Errorf("%w: tenant %q: for another app", ErrRefused, tenant)
 	case firstOf(claims.Text("appid"), claims.Text("azp")) != ActionGroupsAppID:
 		return fmt.Errorf("%w: tenant %q: not Azure Monitor's app", ErrRefused, tenant)
@@ -358,8 +385,8 @@ func (d *Door) Check(ctx context.Context, authorization string) error {
 
 // UseClient reads Entra's keys through c, for a test against its own TLS server.
 func (d *Door) UseClient(c *http.Client) {
-	for _, keys := range d.tenants {
-		keys.UseClient(c)
+	for _, td := range d.tenants {
+		td.keys.UseClient(c)
 	}
 }
 

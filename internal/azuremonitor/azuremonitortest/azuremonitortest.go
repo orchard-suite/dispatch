@@ -23,7 +23,9 @@ import (
 const (
 	// AppID is the desk's app the tokens are for; TenantID its home
 	// tenant, and SecondTenantID another tenant it is consented into.
+	// SecondAppID is a desk app registered in SecondTenantID alone.
 	AppID          = "desk-app"
+	SecondAppID    = "desk-app-2"
 	TenantID       = "tenant-1"
 	SecondTenantID = "tenant-2"
 )
@@ -57,10 +59,22 @@ func (e *Entra) Door(t *testing.T) *azuremonitor.Door {
 	return e.DoorFor(t, TenantID)
 }
 
-// DoorFor is a door that lists tenants and reads this stand-in's keys.
+// DoorFor is a door that lists tenants, each for AppID, and reads this
+// stand-in's keys.
 func (e *Entra) DoorFor(t *testing.T, tenants ...string) *azuremonitor.Door {
 	t.Helper()
-	d, err := azuremonitor.NewDoor(azuremonitor.DoorConfig{AppID: AppID, TenantIDs: tenants, LoginURL: e.URL, Client: e.Client()})
+	apps := map[string]string{}
+	for _, tenant := range tenants {
+		apps[tenant] = AppID
+	}
+	return e.DoorWith(t, apps)
+}
+
+// DoorWith is a door that lists each tenant with its own app and reads
+// this stand-in's keys.
+func (e *Entra) DoorWith(t *testing.T, apps map[string]string) *azuremonitor.Door {
+	t.Helper()
+	d, err := azuremonitor.NewDoor(azuremonitor.DoorConfig{Apps: apps, LoginURL: e.URL, Client: e.Client()})
 	if err != nil {
 		t.Fatal(err)
 	}

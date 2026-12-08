@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -208,9 +209,12 @@ func run(log *slog.Logger) error {
 		srv.UseDiscord(dbot)
 	}
 	azureMonitorOn := false
-	if appID := os.Getenv("AZURE_MONITOR_APP_ID"); appID != "" {
-		door, err := azuremonitor.NewDoor(azuremonitor.DoorConfig{AppID: appID, TenantIDs: azuremonitor.Tenants(env("AZURE_MONITOR_TENANT_ID", os.Getenv("AZURE_TENANT_ID"))),
-			Client: telemetry.Client(20 * time.Second)})
+	if appID := os.Getenv("AZURE_MONITOR_APP_ID"); appID != "" || strings.Contains(os.Getenv("AZURE_MONITOR_TENANT_ID"), "=") {
+		apps, err := azuremonitor.Tenants(env("AZURE_MONITOR_TENANT_ID", os.Getenv("AZURE_TENANT_ID")), appID)
+		if err != nil {
+			return fmt.Errorf("AZURE_MONITOR_TENANT_ID: %w", err)
+		}
+		door, err := azuremonitor.NewDoor(azuremonitor.DoorConfig{Apps: apps, Client: telemetry.Client(20 * time.Second)})
 		if err != nil {
 			return err
 		}

@@ -91,25 +91,79 @@ func TestParseRefusesWhatIsNotTheCommonSchema(t *testing.T) {
 	}
 }
 
-func TestTenantsReadsACommaSeparatedList(t *testing.T) {
-	cases := map[string][]string{
-		"tenant-1":                        {"tenant-1"},
-		" tenant-1 , tenant-2,,tenant-1 ": {"tenant-1", "tenant-2"},
-		"":                                nil,
+func TestTenantsReadsEachTenantsApp(t *testing.T) {
+	cases := []struct {
+		list, app string
+		want      map[string]string
+	}{
+		{"tenant-1", "desk-app", map[string]string{"tenant-1": "desk-app"}},
+		{" tenant-1 , tenant-2,,tenant-1 ", "desk-app", map[string]string{"tenant-1": "desk-app", "tenant-2": "desk-app"}},
+		{"tenant-1, tenant-2 = desk-app-2", "desk-app", map[string]string{"tenant-1": "desk-app", "tenant-2": "desk-app-2"}},
+		{"tenant-1=desk-app,tenant-2=desk-app-2", "", map[string]string{"tenant-1": "desk-app", "tenant-2": "desk-app-2"}},
+		{"tenant-1=desk-app,tenant-1", "desk-app", map[string]string{"tenant-1": "desk-app"}},
+		{"", "desk-app", map[string]string{}},
 	}
-	for in, want := range cases {
-		if got := azuremonitor.Tenants(in); !reflect.DeepEqual(got, want) {
-			t.Errorf("Tenants(%q) = %q, want %q", in, got, want)
+	for _, c := range cases {
+		got, err := azuremonitor.Tenants(c.list, c.app)
+		if err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("Tenants(%q, %q) = %v, %v, want %v", c.list, c.app, got, err, c.want)
 		}
 	}
-	if _, err := azuremonitor.NewDoor(azuremonitor.DoorConfig{AppID: "desk-app"}); err == nil {
+	for _, bad := range []struct{ list, app string }{
+		{"tenant-1", ""},
+		{"tenant-1=desk-app,tenant-2", ""},
+		{"tenant-1=", "desk-app"},
+		{"=desk-app", "desk-app"},
+		{"tenant-1=desk-app-2,tenant-1", "desk-app"},
+	} {
+		if got, err := azuremonitor.Tenants(bad.list, bad.app); err == nil {
+			t.Errorf("Tenants(%q, %q) = %v, want an error", bad.list, bad.app, got)
+		}
+	}
+	if _, err := azuremonitor.NewDoor(azuremonitor.DoorConfig{}); err == nil {
 		t.Error("a door with no tenant was made")
+	}
+	if _, err := azuremonitor.NewDoor(azuremonitor.DoorConfig{Apps: map[string]string{"tenant-1": ""}}); err == nil {
+		t.Error("a door with a tenant and no app was made")
+	}
+}
+
+func TestTheDoorChecksEachTenantAgainstItsOwnApp(t *testing.T) {
+	entra := azuremonitortest.New(t)
+	first, second := azuremonitortest.TenantID, azuremonitortest.SecondTenantID
+	door := entra.DoorWith(t, map[string]string{first: azuremonitortest.AppID, second: azuremonitortest.SecondAppID})
+	ctx := context.Background()
+	if err := door.Check(ctx, entra.Sign(entra.Claims())); err != nil {
+		t.Fatalf("the first tenant's token for its own app was refused: %v", err)
+	}
+	own := entra.ClaimsFor(second)
+	own["aud"] = "api://" + azuremonitortest.SecondAppID
+	if err := door.Check(ctx, entra.SignAs(second, own)); err != nil {
+		t.Fatalf("the second tenant's token for its own app was refused: %v", err)
+	}
+	own["aud"] = azuremonitortest.SecondAppID
+	if err := door.Check(ctx, entra.SignAs(second, own)); err != nil {
+		t.Fatalf("the second tenant's token for its own bare app id was refused: %v", err)
+	}
+	err := door.Check(ctx, entra.SignAs(second, entra.ClaimsFor(second)))
+	if !errors.Is(err, azuremonitor.ErrRefused) || !strings.Contains(err.Error(), "another app") {
+		t.Errorf("the second tenant's token for the first tenant's app was admitted: %v", err)
+	}
+	crossed := entra.Claims()
+	crossed["aud"] = "api://" + azuremonitortest.SecondAppID
+	if err := door.Check(ctx, entra.Sign(crossed)); !errors.Is(err, azuremonitor.ErrRefused) {
+		t.Errorf("the first tenant's token for the second tenant's app was admitted: %v", err)
 	}
 }
 
 func TestTheDoorTakesEveryListedTenantWithItsOwnKeysAndIssuer(t *testing.T) {
 	entra := azuremonitortest.New(t)
-	door := entra.DoorFor(t, azuremonitortest.TenantID, azuremonitortest.SecondTenantID)
+	// The single-app form: one app id and a bare list of tenants.
+	apps, err := azuremonitor.Tenants(azuremonitortest.TenantID+","+azuremonitortest.SecondTenantID, azuremonitortest.AppID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	door := entra.DoorWith(t, apps)
 	ctx := context.Background()
 	if err := door.Check(ctx, entra.Sign(entra.Claims())); err != nil {
 		t.Fatalf("the first listed tenant was refused: %v", err)
@@ -126,7 +180,7 @@ func TestTheDoorTakesEveryListedTenantWithItsOwnKeysAndIssuer(t *testing.T) {
 	}
 
 	unlisted := entra.ClaimsFor("tenant-3")
-	err := door.Check(ctx, entra.SignAs(second, unlisted))
+	err = door.Check(ctx, entra.SignAs(second, unlisted))
 	if !errors.Is(err, azuremonitor.ErrRefused) || !strings.Contains(err.Error(), `"tenant-3"`) {
 		t.Errorf("an unlisted tenant must be refused by name: %v", err)
 	}
