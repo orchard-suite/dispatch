@@ -3,6 +3,7 @@ package azuremonitor_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +88,56 @@ func TestParseRefusesWhatIsNotTheCommonSchema(t *testing.T) {
 		if _, err := azuremonitor.Parse(strings.NewReader(body)); err == nil {
 			t.Errorf("%s was taken", name)
 		}
+	}
+}
+
+func TestTenantsReadsACommaSeparatedList(t *testing.T) {
+	cases := map[string][]string{
+		"tenant-1":                        {"tenant-1"},
+		" tenant-1 , tenant-2,,tenant-1 ": {"tenant-1", "tenant-2"},
+		"":                                nil,
+	}
+	for in, want := range cases {
+		if got := azuremonitor.Tenants(in); !reflect.DeepEqual(got, want) {
+			t.Errorf("Tenants(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if _, err := azuremonitor.NewDoor(azuremonitor.DoorConfig{AppID: "desk-app"}); err == nil {
+		t.Error("a door with no tenant was made")
+	}
+}
+
+func TestTheDoorTakesEveryListedTenantWithItsOwnKeysAndIssuer(t *testing.T) {
+	entra := azuremonitortest.New(t)
+	door := entra.DoorFor(t, azuremonitortest.TenantID, azuremonitortest.SecondTenantID)
+	ctx := context.Background()
+	if err := door.Check(ctx, entra.Sign(entra.Claims())); err != nil {
+		t.Fatalf("the first listed tenant was refused: %v", err)
+	}
+	second := azuremonitortest.SecondTenantID
+	if err := door.Check(ctx, entra.SignAs(second, entra.ClaimsFor(second))); err != nil {
+		t.Fatalf("a second listed tenant was refused: %v", err)
+	}
+	v2 := entra.ClaimsFor(second)
+	delete(v2, "appid")
+	v2["azp"], v2["aud"], v2["iss"] = azuremonitor.ActionGroupsAppID, azuremonitortest.AppID, "https://login.microsoftonline.com/"+second+"/v2.0"
+	if err := door.Check(ctx, entra.SignAs(second, v2)); err != nil {
+		t.Fatalf("a second listed tenant's v2 token was refused: %v", err)
+	}
+
+	unlisted := entra.ClaimsFor("tenant-3")
+	err := door.Check(ctx, entra.SignAs(second, unlisted))
+	if !errors.Is(err, azuremonitor.ErrRefused) || !strings.Contains(err.Error(), `"tenant-3"`) {
+		t.Errorf("an unlisted tenant must be refused by name: %v", err)
+	}
+
+	crossed := entra.ClaimsFor(second)
+	crossed["iss"] = "https://sts.windows.net/" + azuremonitortest.TenantID + "/"
+	if err := door.Check(ctx, entra.SignAs(second, crossed)); !errors.Is(err, azuremonitor.ErrRefused) {
+		t.Errorf("a token whose issuer is another listed tenant was admitted: %v", err)
+	}
+	if err := door.Check(ctx, entra.SignAs(azuremonitortest.TenantID, entra.ClaimsFor(second))); !errors.Is(err, azuremonitor.ErrRefused) {
+		t.Errorf("a token signed with another listed tenant's key was admitted: %v", err)
 	}
 }
 

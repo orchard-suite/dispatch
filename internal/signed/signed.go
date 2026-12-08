@@ -133,6 +133,22 @@ func (k *Keys) Check(ctx context.Context, authorization string) (Claims, error) 
 	return claims, nil
 }
 
+// Peek reads an Authorization header's claims without checking its
+// signature or time. It only chooses which keys check the token; nothing
+// it returns is trusted until Check passes.
+func Peek(authorization string) (Claims, error) {
+	raw, ok := strings.CutPrefix(authorization, "Bearer ")
+	parts := strings.Split(strings.TrimSpace(raw), ".")
+	if !ok || len(parts) != 3 {
+		return nil, fmt.Errorf("%w: not a JWT", ErrRefused)
+	}
+	var claims Claims
+	if err := decodePart(parts[1], &claims); err != nil {
+		return nil, fmt.Errorf("%w: unreadable claims", ErrRefused)
+	}
+	return claims, nil
+}
+
 func decodePart(part string, out any) error {
 	raw, err := base64.RawURLEncoding.DecodeString(part)
 	if err != nil {

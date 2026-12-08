@@ -255,28 +255,45 @@ const (
 // ErrRefused is a token that Azure Monitor did not get for this desk.
 var ErrRefused = errors.New("not an Azure Monitor token for this desk")
 
-// Door checks a secure webhook's token: signed by Entra for the tenant,
-// issued to Azure Monitor's app, for the desk's app, holding its role.
+// Door checks a secure webhook's token: signed by Entra for one of the
+// listed tenants, issued to Azure Monitor's app, for the desk's app,
+// holding its role. A multi-tenant desk app consented into several
+// tenants gets tokens from each, and each tenant's are checked against
+// that tenant's own keys.
 type Door struct {
-	appID  string
-	tenant string
-	keys   *signed.Keys
+	appID   string
+	tenants map[string]*signed.Keys
 }
 
-// DoorConfig is the desk's app and its tenant. LoginURL is Microsoft's
-// public cloud when empty; tests point it at their own server.
+// DoorConfig is the desk's app and the tenants whose action groups may
+// call it. LoginURL is Microsoft's public cloud when empty; tests point it
+// at their own server.
 type DoorConfig struct {
-	AppID    string
-	TenantID string
-	LoginURL string
-	Client   *http.Client
-	Now      func() time.Time
+	AppID     string
+	TenantIDs []string
+	LoginURL  string
+	Client    *http.Client
+	Now       func() time.Time
+}
+
+// Tenants reads a comma-separated list of tenant ids, such as
+// AZURE_MONITOR_TENANT_ID, dropping blanks and repeats.
+func Tenants(list string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, t := range strings.Split(list, ",") {
+		if t = strings.TrimSpace(t); t != "" && !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // NewDoor makes the door. It reads nothing until a token comes.
 func NewDoor(cfg DoorConfig) (*Door, error) {
-	if cfg.AppID == "" || cfg.TenantID == "" {
-		return nil, errors.New("the Azure Monitor door needs the desk's app id and its tenant")
+	if cfg.AppID == "" || len(cfg.TenantIDs) == 0 {
+		return nil, errors.New("the Azure Monitor door needs the desk's app id and at least one tenant")
 	}
 	if cfg.LoginURL == "" {
 		cfg.LoginURL = "https://login.microsoftonline.com"
@@ -287,36 +304,64 @@ func NewDoor(cfg DoorConfig) (*Door, error) {
 	if cfg.Client == nil {
 		cfg.Client = &http.Client{Timeout: 20 * time.Second}
 	}
-	openID := strings.TrimRight(cfg.LoginURL, "/") + "/" + cfg.TenantID + "/v2.0/.well-known/openid-configuration"
-	return &Door{appID: cfg.AppID, tenant: cfg.TenantID, keys: signed.NewKeys(openID, cfg.Client, cfg.Now)}, nil
+	d := &Door{appID: cfg.AppID, tenants: map[string]*signed.Keys{}}
+	for _, tenant := range cfg.TenantIDs {
+		if tenant == "" {
+			return nil, errors.New("the Azure Monitor door was given an empty tenant")
+		}
+		openID := strings.TrimRight(cfg.LoginURL, "/") + "/" + tenant + "/v2.0/.well-known/openid-configuration"
+		d.tenants[tenant] = signed.NewKeys(openID, cfg.Client, cfg.Now)
+	}
+	return d, nil
 }
 
-// Check admits an Authorization header whose token Entra signed for this
-// tenant, for Azure Monitor's app, to the desk's app, with the role. A
-// refusal wraps ErrRefused; a failure to read Entra's keys does not.
+// maxTenantShown bounds the unchecked tenant a refusal repeats.
+const maxTenantShown = 64
+
+// Check admits an Authorization header whose token Entra signed for one
+// of the listed tenants, issued by that same tenant, for Azure Monitor's
+// app, to the desk's app, with the role. A refusal wraps ErrRefused and
+// names the token's tenant; a failure to read Entra's keys does not wrap
+// it.
 func (d *Door) Check(ctx context.Context, authorization string) error {
-	claims, err := d.keys.Check(ctx, authorization)
+	peeked, err := signed.Peek(authorization)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	tenant := peeked.Text("tid")
+	keys, listed := d.tenants[tenant]
+	if !listed {
+		if len(tenant) > maxTenantShown {
+			tenant = tenant[:maxTenantShown]
+		}
+		return fmt.Errorf("%w: tenant %q is not listed", ErrRefused, tenant)
+	}
+	claims, err := keys.Check(ctx, authorization)
 	switch {
 	case errors.Is(err, signed.ErrRefused):
-		return fmt.Errorf("%w: %w", ErrRefused, err)
+		return fmt.Errorf("%w: tenant %q: %w", ErrRefused, tenant, err)
 	case err != nil:
-		return fmt.Errorf("Entra's keys: %w", err)
-	case claims.Text("tid") != d.tenant:
-		return fmt.Errorf("%w: another tenant", ErrRefused)
-	case claims.Text("iss") != "https://sts.windows.net/"+d.tenant+"/" && claims.Text("iss") != "https://login.microsoftonline.com/"+d.tenant+"/v2.0":
-		return fmt.Errorf("%w: issued by %q", ErrRefused, claims.Text("iss"))
+		return fmt.Errorf("Entra's keys for tenant %q: %w", tenant, err)
+	case claims.Text("tid") != tenant:
+		return fmt.Errorf("%w: tenant %q: another tenant", ErrRefused, tenant)
+	case claims.Text("iss") != "https://sts.windows.net/"+tenant+"/" && claims.Text("iss") != "https://login.microsoftonline.com/"+tenant+"/v2.0":
+		return fmt.Errorf("%w: tenant %q: issued by %q", ErrRefused, tenant, claims.Text("iss"))
 	case !claims.For(d.appID) && !claims.For("api://"+d.appID):
-		return fmt.Errorf("%w: for another app", ErrRefused)
+		return fmt.Errorf("%w: tenant %q: for another app", ErrRefused, tenant)
 	case firstOf(claims.Text("appid"), claims.Text("azp")) != ActionGroupsAppID:
-		return fmt.Errorf("%w: not Azure Monitor's app", ErrRefused)
+		return fmt.Errorf("%w: tenant %q: not Azure Monitor's app", ErrRefused, tenant)
 	case !claims.Has("roles", Role):
-		return fmt.Errorf("%w: without the %s role", ErrRefused, Role)
+		return fmt.Errorf("%w: tenant %q: without the %s role", ErrRefused, tenant, Role)
 	}
 	return nil
 }
 
 // UseClient reads Entra's keys through c, for a test against its own TLS server.
-func (d *Door) UseClient(c *http.Client) { d.keys.UseClient(c) }
+func (d *Door) UseClient(c *http.Client) {
+	for _, keys := range d.tenants {
+		keys.UseClient(c)
+	}
+}
 
 // LooksSigned says whether an Authorization header carries a JWT, which an
 // issued token or the shared secret never is.

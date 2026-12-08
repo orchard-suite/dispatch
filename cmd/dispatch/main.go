@@ -209,7 +209,7 @@ func run(log *slog.Logger) error {
 	}
 	azureMonitorOn := false
 	if appID := os.Getenv("AZURE_MONITOR_APP_ID"); appID != "" {
-		door, err := azuremonitor.NewDoor(azuremonitor.DoorConfig{AppID: appID, TenantID: env("AZURE_MONITOR_TENANT_ID", os.Getenv("AZURE_TENANT_ID")),
+		door, err := azuremonitor.NewDoor(azuremonitor.DoorConfig{AppID: appID, TenantIDs: azuremonitor.Tenants(env("AZURE_MONITOR_TENANT_ID", os.Getenv("AZURE_TENANT_ID"))),
 			Client: telemetry.Client(20 * time.Second)})
 		if err != nil {
 			return err
