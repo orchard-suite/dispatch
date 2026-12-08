@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.3.0](https://github.com/orchard-suite/dispatch/compare/v2.2.0...v2.3.0) (2026-12-08)
+
+### Features
+
+* **dispatch:** admit azure monitor from listed tenants ([994f65a](https://github.com/orchard-suite/dispatch/commit/994f65a228de2c3b0394d39732f77426a6c74064))
+
 ## [2.2.0](https://github.com/orchard-suite/dispatch/compare/v2.1.1...v2.2.0) (2026-12-07)
 
 ### Features
