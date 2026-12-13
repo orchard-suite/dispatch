@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.0](https://github.com/orchard-suite/dispatch/compare/v2.5.0...v2.6.0) (2026-12-13)
+
+### Features
+
+* **dispatch:** move the released branch per release ([825f1cf](https://github.com/orchard-suite/dispatch/commit/825f1cf0e16c349562a46bb23d689969a454bf63))
+
 ## [2.5.0](https://github.com/orchard-suite/dispatch/compare/v2.4.0...v2.5.0) (2026-12-08)
 
 ### Features
