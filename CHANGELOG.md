@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.1](https://github.com/orchard-suite/dispatch/compare/v2.6.0...v2.6.1) (2026-12-17)
+
+### Bug Fixes
+
+* **dispatch:** take a route reason said in plain words ([ec3370a](https://github.com/orchard-suite/dispatch/commit/ec3370a0446ef4537acb0e61c7134d2fa57e1930))
+
 ## [2.6.0](https://github.com/orchard-suite/dispatch/compare/v2.5.0...v2.6.0) (2026-12-13)
 
 ### Features
