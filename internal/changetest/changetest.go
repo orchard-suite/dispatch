@@ -77,7 +77,7 @@ func (c Change) Routed(to string, at time.Time) []byte {
 	if to == change.RoutePeople {
 		r.Grants, r.Quorum = []change.Grant{{Values: []string{"approvers"}}}, 1
 	}
-	return raw(&change.Routed{Header: c.head(change.EventRouted, ".routed", at), Judge: &change.Judge{Name: "trellis", Version: "1.0.0", Pack: "gate"}, Route: r, Reasons: []change.RouteReason{{Rule: "a-rule"}}})
+	return raw(&change.Routed{Header: c.head(change.EventRouted, ".routed", at), Judge: &change.Judge{Name: "trellis", Version: "1.0.0", Pack: "gate"}, Route: r, Reasons: []change.RouteReason{{Rule: "a-rule", Says: "The rule judged the change and let it pass"}}})
 }
 
 // Ended is the change.ended event with an outcome.
