@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.7.0](https://github.com/orchard-suite/dispatch/compare/v2.6.1...v2.7.0) (2026-12-22)
+
+### Features
+
+* **dispatch:** take the gate pack's effect kinds ([3b5298d](https://github.com/orchard-suite/dispatch/commit/3b5298de8bd47f45fc9f5d1af10d43e2c32e1398))
+
 ## [2.6.1](https://github.com/orchard-suite/dispatch/compare/v2.6.0...v2.6.1) (2026-12-17)
 
 ### Bug Fixes
