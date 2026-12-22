@@ -186,7 +186,7 @@ func (d *Desk) closeWatch(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	kinds, err := config.KindsOf(st.Kinds)
+	kinds, err := config.KindsOver(d.pack, st.Kinds)
 	if err != nil {
 		return err
 	}

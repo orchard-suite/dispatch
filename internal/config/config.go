@@ -61,9 +61,9 @@ type Settings struct {
 type Changes struct {
 	LeansOn []string `yaml:"leans_on,omitempty"`
 	Depth   int      `yaml:"depth,omitempty"`
-	// Kinds are the estate's own effect kinds, and base kinds whose watch
-	// it changes. A base kind keeps its family and unit; only its watch
-	// may differ.
+	// Kinds are the watch of kinds the base set or the estate's gate pack
+	// names, and any estate kind no pack names. A base or pack kind keeps
+	// its family and unit; only its watch may differ (KindsOver).
 	Kinds []Kind `yaml:"kinds,omitempty"`
 	// Watch is where the watch reads signals, and which query reads which
 	// signal for which blueprint.
@@ -107,6 +107,44 @@ func KindsOf(kinds []change.Kind) (*change.Kinds, error) {
 		return nil, err
 	}
 	return change.LoadKinds(bytes.NewReader(b))
+}
+
+// KindsOver is the kinds the desk knows: the suite's base set, the kinds the
+// estate's gate pack names, and the settings' kinds over them. The pack is
+// the one place an estate names its own kinds, so a settings kind the pack
+// or the base set already names may change its watch and nothing else; a
+// kind neither names is the estate's own, as the settings write it.
+func KindsOver(pack []change.Kind, kinds []change.Kind) (*change.Kinds, error) {
+	reg, err := KindsOf(pack)
+	if err != nil {
+		return nil, fmt.Errorf("the gate pack's kinds: %w", err)
+	}
+	for _, k := range kinds {
+		was, ok := reg.Get(k.Name)
+		if !ok {
+			if err := reg.Add(k); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if was.Family != k.Family || was.Unit != k.Unit {
+			return nil, fmt.Errorf("kind %s is the gate pack's or the suite's, %s in %s; the settings may change only its watch", k.Name, was.Family, unitOr(was.Unit))
+		}
+		if k.Watch != 0 {
+			was.Watch = k.Watch
+		}
+		if err := reg.Add(was); err != nil {
+			return nil, err
+		}
+	}
+	return reg, nil
+}
+
+func unitOr(unit string) string {
+	if unit == "" {
+		return "no unit"
+	}
+	return unit
 }
 
 // FromKinds is the estate's kinds as a document's.

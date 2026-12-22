@@ -145,6 +145,17 @@ func run(log *slog.Logger) error {
 	d = desk.New(st, m, hooks, catalog, decisions, box, log, cfg.PublicURL)
 	d.UseStatusURL(os.Getenv("STATUS_URL"))
 	d.UseVersion(version)
+	// The estate's gate pack names its own effect kinds; without it the
+	// desk knows the base set and the settings' kinds alone.
+	if path := os.Getenv("GATE_PACK"); path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Errorf("GATE_PACK: %w", err)
+		}
+		if err := d.UseGatePack(data); err != nil {
+			return fmt.Errorf("GATE_PACK %s: %w", path, err)
+		}
+	}
 	// The watch reads Azure as the pod's workload identity, when it has one,
 	// signed in once for each scope a store reads; without it every Azure
 	// store is blind.
@@ -280,7 +291,7 @@ func run(log *slog.Logger) error {
 		}()
 	}
 	log.Info("dispatch started", "public_url", cfg.PublicURL, "status", os.Getenv("STATUS_ADDR") != "",
-		"shared_secret", cfg.AlertmanagerToken != "", "notify", hooks.Enabled(), "orrery_resolves", catalog.Resolves(), "orrery_pushes", catalog.Pushes(), "annals", decisions.Enabled(), "channels", sealer.Keeps(), "teams_bot", botOn, "mail", mailKind, "sms", texts != nil, "discord", dbot != nil, "azure_monitor", azureMonitorOn, "assistant", d.HasAssistant(), "watch_azure", watchSignIn != nil, "watch_cloudflare", os.Getenv("WATCH_CLOUDFLARE_TOKEN") != "")
+		"shared_secret", cfg.AlertmanagerToken != "", "notify", hooks.Enabled(), "orrery_resolves", catalog.Resolves(), "orrery_pushes", catalog.Pushes(), "annals", decisions.Enabled(), "channels", sealer.Keeps(), "teams_bot", botOn, "mail", mailKind, "sms", texts != nil, "discord", dbot != nil, "azure_monitor", azureMonitorOn, "assistant", d.HasAssistant(), "watch_azure", watchSignIn != nil, "watch_cloudflare", os.Getenv("WATCH_CLOUDFLARE_TOKEN") != "", "gate_pack", os.Getenv("GATE_PACK") != "")
 
 	select {
 	case <-ctx.Done():

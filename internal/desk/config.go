@@ -7,8 +7,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/orchard-suite/platformkit/v3/change"
-
 	"github.com/orchard-suite/dispatch/internal/config"
 	"github.com/orchard-suite/dispatch/internal/incident"
 	"github.com/orchard-suite/dispatch/internal/notice"
@@ -315,9 +313,12 @@ func (d *Desk) checkSettings(ctx context.Context, s config.Settings) (*settingsC
 		if err := st.Leaning.Validate(); err != nil {
 			return nil, fmt.Errorf("%w: changes: %v", notice.ErrInvalid, err)
 		}
-		var kinds *change.Kinds
-		if st.Kinds, kinds, err = c.ToKinds(); err != nil {
+		if st.Kinds, _, err = c.ToKinds(); err != nil {
 			return nil, fmt.Errorf("changes: %w", err)
+		}
+		kinds, err := config.KindsOver(d.pack, st.Kinds)
+		if err != nil {
+			return nil, fmt.Errorf("%w: changes: %v", notice.ErrInvalid, err)
 		}
 		if c.Watch != nil {
 			if err := c.Watch.Validate(kinds); err != nil {
