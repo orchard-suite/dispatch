@@ -184,14 +184,26 @@ func (d *Desk) Changes(ctx context.Context, f store.ChangeFilter) ([]incident.Ch
 	return d.Store.Changes(ctx, f)
 }
 
-// Kinds is the effect kinds the desk knows: the suite's base set and the
-// estate's own from the settings.
+// Kinds is the effect kinds the desk knows: the suite's base set, the
+// estate's gate pack's, and the settings' over them.
 func (d *Desk) Kinds(ctx context.Context) (*change.Kinds, error) {
 	st, err := d.Store.Settings(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return config.KindsOf(st.Kinds)
+	return config.KindsOver(d.pack, st.Kinds)
+}
+
+// UseGatePack reads the kinds the estate's gate pack names, the one place
+// an estate names its own effect kinds, so the desk takes every change the
+// estate's judge routes.
+func (d *Desk) UseGatePack(data []byte) error {
+	reg, err := change.PackKinds(data)
+	if err != nil {
+		return err
+	}
+	d.pack = reg.All()
+	return nil
 }
 
 // RefusedEvent is a batch of change events refused for one of them: none

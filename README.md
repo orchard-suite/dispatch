@@ -574,8 +574,9 @@ settings:
     # "<-blueprint:relation" count only edges from that blueprint.
     leans_on: [depends_on, consumes, services, "<-azure_resource:service"]
     depth: 2
-    # The estate's own effect kinds, and base kinds whose watch it changes.
-    # A base kind keeps its family and unit; only its watch may differ.
+    # The watch of a kind the base set or the gate pack names, and any
+    # kind of the estate's that no gate pack names. A base or pack kind
+    # keeps its family, meaning, and unit; only its watch may differ.
     kinds:
       - {name: stops, family: disruption, means: It stops or restarts., unit: copies, watch: 45m}
 ```
@@ -1012,6 +1013,7 @@ metrics; the rest are the desk's own, in `internal/metrics`:
 | `MAIL_SMTP_URL` | Sends email through an SMTP server instead: `smtp://user:pass@host:587` (STARTTLS, required before signing in) or `smtps://user:pass@host:465`. A secret; never logged. Set one transport, not both. |
 | `ANNALS_URL`, `ANNALS_TOKEN` | Annals's API base URL and a token issued for the source `dispatch`. Off unless both are set. |
 | `WATCH_APP_ID`, `WATCH_TENANT_ID`, `WATCH_TOKEN_FILE` | The Entra app or managed identity the watch reads Azure stores as, its tenant, and its federated token file. Default `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_FEDERATED_TOKEN_FILE`. It needs Log Analytics Reader on what an Azure Monitor store reads, and metrics and Resource Health reads on what an Azure platform store reads. Without one every Azure store is blind. |
+| `GATE_PACK` | The path of the estate's gate pack, the one place it names its own effect kinds. The desk reads only its `kinds` list, and takes every change that names one. Without it the desk knows the base kinds and the settings' alone, and refuses a change that names any other. |
 | `WATCH_CLOUDFLARE_TOKEN` | The Cloudflare API token the watch reads Cloudflare stores with: Analytics Read on each zone and account a store names, and nothing more. Without one every Cloudflare store is blind. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | OTLP export. |
 | `FARO_URL`, `FARO_API_KEY` | The browser telemetry relay. |

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/orchard-suite/platformkit/v3/change"
 	"log/slog"
 	"sort"
 	"strings"
@@ -67,6 +68,9 @@ type Desk struct {
 	signals *signals.Opener
 	// version is the desk's own, which its observations carry.
 	version string
+	// pack is the kinds the estate's gate pack names, beside the base set;
+	// nil when the desk reads no pack.
+	pack []change.Kind
 	// Now is replaced in tests.
 	Now func() time.Time
 }
