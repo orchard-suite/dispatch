@@ -6,6 +6,7 @@
 # service's key and its id. `icon.file` and each API's `spec` are paths in
 # this repository, and a test in internal/server fails while one is missing.
 service: github/orchard-suite/dispatch/cmd/dispatch
+program: dispatch
 icon:
   name: dispatch
   file: logo.svg
@@ -29,14 +30,14 @@ provides:
 consumes:
 - github/orchard-suite/annals/cmd/annalsd/events
 - github/orchard-suite/orrery/catalog
-# What the desk lets people and agents do (decision ORC-1011): areas follow
+# What the desk lets people and agents do (decision ORC-1011): domains follow
 # the desk's rail, and each feature lists every door to it. `api` is every
 # route on the API port and the status port, and every form post on the
 # session port, as `METHOD /path`; `pages` are the session port's pages by
 # path; `tools` are the MCP tools; `commands` are the CLI's. Probes, the
 # install icons, desk.js, the live stream, and the browser telemetry relay
 # are plumbing and belong to no feature.
-areas:
+domains:
 - id: respond
   title: Respond
 - id: on-call
@@ -50,7 +51,7 @@ areas:
 features:
 - id: alert-intake
   title: Alert intake
-  area: respond
+  domain: respond
   status: released
   surfaces:
     api:
@@ -59,14 +60,14 @@ features:
     - POST /v2/enqueue
 - id: home
   title: Home board
-  area: respond
+  domain: respond
   status: released
   surfaces:
     pages: [/]
     tools: [board]
 - id: incident-history
   title: Incident history
-  area: respond
+  domain: respond
   status: released
   surfaces:
     api: [GET /v1/incidents]
@@ -74,7 +75,7 @@ features:
     tools: [list_incidents]
 - id: incidents
   title: Working an incident
-  area: respond
+  domain: respond
   status: released
   surfaces:
     api:
@@ -98,7 +99,7 @@ features:
     tools: [open_incident, get_incident, assign_incident, move_incident, add_note, set_severity]
 - id: coordination
   title: Roles, links, and rooms
-  area: respond
+  domain: respond
   status: released
   surfaces:
     api:
@@ -110,7 +111,7 @@ features:
     tools: [set_role, link_incident]
 - id: postmortems
   title: Postmortems and action items
-  area: respond
+  domain: respond
   status: released
   surfaces:
     api:
@@ -121,13 +122,13 @@ features:
     tools: [save_postmortem, add_action_item, set_action_item_done, list_action_items]
 - id: assistant
   title: The assistant
-  area: respond
+  domain: respond
   status: released
   surfaces:
     api: ["POST /incidents/{id}/assist"]
 - id: schedules
   title: Schedules and covers
-  area: on-call
+  domain: on-call
   status: released
   surfaces:
     api:
@@ -143,7 +144,7 @@ features:
     tools: [who_is_on_call]
 - id: people
   title: People, groups, and chains
-  area: on-call
+  domain: on-call
   status: released
   surfaces:
     api:
@@ -156,7 +157,7 @@ features:
     pages: [/people]
 - id: paging
   title: Pages and escalation
-  area: on-call
+  domain: on-call
   status: released
   surfaces:
     api:
@@ -169,7 +170,7 @@ features:
     tools: [acknowledge_page]
 - id: me
   title: Me
-  area: on-call
+  domain: on-call
   status: released
   surfaces:
     api: [POST /me, POST /me/kinds]
@@ -177,7 +178,7 @@ features:
     tools: [my_list]
 - id: outcomes
   title: Services and noise
-  area: signals
+  domain: signals
   status: released
   surfaces:
     api: [GET /v1/outcomes]
@@ -185,7 +186,7 @@ features:
     tools: [outcomes]
 - id: routing
   title: Alert routing
-  area: signals
+  domain: signals
   status: released
   surfaces:
     api:
@@ -197,7 +198,7 @@ features:
     commands: [dispatch export, dispatch apply]
 - id: maintenance
   title: Maintenance windows and heartbeats
-  area: signals
+  domain: signals
   status: released
   surfaces:
     api:
@@ -208,13 +209,13 @@ features:
     - POST /v1/heartbeats/{name}
 - id: changes
   title: Changes and the watch
-  area: signals
+  domain: signals
   status: released
   surfaces:
     api: [POST /v1/changes, GET /v1/changes, POST /v1/change-events]
 - id: notifications
   title: Notifications
-  area: signals
+  domain: signals
   status: released
   surfaces:
     api:
@@ -232,7 +233,7 @@ features:
     tools: [send_event]
 - id: status-page
   title: Status page
-  area: publish
+  domain: publish
   status: released
   surfaces:
     api:
@@ -248,21 +249,21 @@ features:
     tools: [set_public]
 - id: general-settings
   title: General settings
-  area: desk
+  domain: desk
   status: released
   surfaces:
     api: [POST /settings]
     pages: [/settings]
 - id: machine-tokens
   title: Machine tokens
-  area: desk
+  domain: desk
   status: released
   surfaces:
     api: [POST /tokens, "POST /tokens/{id}/revoke"]
     pages: [/settings/machines]
 - id: agents
   title: Agent access
-  area: desk
+  domain: desk
   status: released
   surfaces:
     api: [POST /mcp, POST /me/token]
