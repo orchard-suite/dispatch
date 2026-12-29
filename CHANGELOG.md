@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.8.0](https://github.com/orchard-suite/dispatch/compare/v2.7.0...v2.8.0) (2026-12-29)
+
+### Features
+
+* **dispatch:** send a page's pictures inline ([8b9bbbc](https://github.com/orchard-suite/dispatch/commit/8b9bbbcbf783b12ef9041842aab5867b2d9256d6))
+
 ## [2.7.0](https://github.com/orchard-suite/dispatch/compare/v2.6.1...v2.7.0) (2026-12-22)
 
 ### Features
