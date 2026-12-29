@@ -264,4 +264,7 @@ type Outgoing struct {
 	Ack       string
 	PageID    int64
 	MessageID int64
+	// Zone is the zone its times are said in: the person's own, or the
+	// desk's.
+	Zone *time.Location
 }

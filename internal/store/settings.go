@@ -58,12 +58,31 @@ type Settings struct {
 
 // Night says whether t falls between 22:00 and 07:00 in the desk's zone.
 func (s Settings) Night(t time.Time) bool {
-	loc, err := time.LoadLocation(s.Zone)
-	if err != nil || s.Zone == "" {
-		loc = time.UTC
-	}
-	h := t.In(loc).Hour()
+	h := t.In(s.Location()).Hour()
 	return h >= 22 || h < 7
+}
+
+// Location is the desk's zone, or UTC where none is set.
+func (s Settings) Location() *time.Location {
+	if loc, err := time.LoadLocation(s.Zone); err == nil && s.Zone != "" {
+		return loc
+	}
+	return time.UTC
+}
+
+// Location is the zone times are said in to a reader: the first of the
+// zones that names one, such as a person's own, or the desk's.
+func (s *Store) Location(ctx context.Context, zones ...string) *time.Location {
+	for _, z := range zones {
+		if loc, err := time.LoadLocation(z); err == nil && z != "" {
+			return loc
+		}
+	}
+	settings, err := s.Settings(ctx)
+	if err != nil {
+		return time.UTC
+	}
+	return settings.Location()
 }
 
 func Defaults() Settings {

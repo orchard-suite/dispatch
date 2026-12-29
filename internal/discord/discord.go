@@ -127,7 +127,18 @@ var colors = map[string]int{"critical": 0xD93F0B, "warning": 0xE4A11B, "info": 0
 // it to its next step, and a link to its page on the desk.
 func Message(e notice.Event, ack string, pageID int64) map[string]any {
 	embed := map[string]any{"title": clip(e.Title, 256), "timestamp": e.At.UTC().Format(time.RFC3339)}
-	if e.Text != "" {
+	if b := e.Brief; b != nil && len(b.Blocks) > 0 {
+		said := b.Words()
+		if b.Headline != "" {
+			said = b.Headline + "\n\n" + said
+		}
+		// Discord says a stamped time in each reader's own zone.
+		if b.Due != nil {
+			said = fmt.Sprintf("Decide by <t:%d:f>.\n\n%s", b.Due.Unix(), said)
+		}
+		embed["description"] = clip(said, 4000)
+		e.Facts = nil
+	} else if e.Text != "" {
 		embed["description"] = clip(e.Text, 4000)
 	}
 	if c, ok := colors[e.Severity]; ok {

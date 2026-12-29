@@ -187,7 +187,7 @@ func (s *Server) botAct(ctx context.Context, r *http.Request, a teams.Activity) 
 		}
 		s.logRequest(ctx, slog.LevelInfo, "bot card action done", r, "event", e.ID, "path", act.Path, "status", status)
 		return map[string]any{"statusCode": 200, "type": "application/vnd.microsoft.card.adaptive",
-			"value": notice.BotCard(e, fmt.Sprintf("%s %s this in Teams.", who, act.Done))}
+			"value": notice.BotCard(e, fmt.Sprintf("%s %s this in Teams.", who, act.Done), s.store.Location(ctx))}
 	default:
 		s.logRequest(ctx, slog.LevelInfo, "bot card action refused by the product", r, "event", e.ID, "path", act.Path, "status", status)
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
@@ -245,7 +245,7 @@ func (b *botSender) Send(ctx context.Context, target string, e notice.Event) (in
 	if e.Producer != b.bot.ActsFor {
 		e.Actions = nil
 	}
-	return b.bot.Bot.PostToChannel(ctx, team.ServiceURL, team.TenantID, channelID, notice.BotCard(e, ""))
+	return b.bot.Bot.PostToChannel(ctx, team.ServiceURL, team.TenantID, channelID, notice.BotCard(e, "", b.store.Location(ctx)))
 }
 
 // botChannel is one channel of a team the bot is in, as the page offers it.
@@ -318,5 +318,5 @@ func (b *botSender) SendPerson(ctx context.Context, out notice.Outgoing) (int, e
 	if e.Producer != b.bot.ActsFor {
 		e.Actions = nil
 	}
-	return b.bot.Bot.PostToPerson(ctx, teamsIn[0].ServiceURL, teamsIn[0].TenantID, id, notice.BotCard(e, ""))
+	return b.bot.Bot.PostToPerson(ctx, teamsIn[0].ServiceURL, teamsIn[0].TenantID, id, notice.BotCard(e, "", out.Zone))
 }

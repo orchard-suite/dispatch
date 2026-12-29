@@ -75,7 +75,10 @@ type Event struct {
 	// Pictures are the pictures the page shows by content id
 	// (src="cid:<id>"), sent inside the letter so a mail client shows them
 	// with nothing to load. Only a page has them.
-	Pictures []Picture         `json:"pictures,omitempty"`
+	Pictures []Picture `json:"pictures,omitempty"`
+	// Brief is what the event says in parts, which dispatch draws for each
+	// medium. An event with a page is a letter of that page all the same.
+	Brief    *Brief            `json:"brief,omitempty"`
 	Severity string            `json:"severity,omitempty"`
 	Entity   *Ref              `json:"entity,omitempty"`
 	Facts    []Fact            `json:"facts,omitempty"`
@@ -146,8 +149,6 @@ func (e Event) Validate() error {
 		return bad("page must be at most %d bytes", MaxPage)
 	case len(e.Pictures) > 0 && e.Page == "":
 		return bad("pictures go with a page, which shows them")
-	case len(e.Pictures) > MaxPictures:
-		return bad("at most %d pictures", MaxPictures)
 	case e.Severity != "" && !oneOf(e.Severity, Severities):
 		return bad("severity must be critical, warning, or info")
 	case len(e.Facts) > 20:
@@ -167,22 +168,13 @@ func (e Event) Validate() error {
 	case e.Move != "" && e.Move != Trigger && e.DedupKey == "":
 		return bad("acknowledge and resolve need the dedup_key of what they move")
 	}
-	seen, size := map[string]bool{}, 0
-	for _, p := range e.Pictures {
-		switch {
-		case !pictureID.MatchString(p.ID):
-			return bad("a picture's id is letters, digits, dots, dashes, and underscores, with an optional @domain")
-		case seen[p.ID]:
-			return bad("picture %s is named twice", p.ID)
-		case !oneOf(p.Type, PictureTypes):
-			return bad("a picture is image/png, image/jpeg, or image/gif")
-		case len(p.Data) == 0:
-			return bad("picture %s holds nothing", p.ID)
-		}
-		seen[p.ID], size = true, size+len(p.Data)
+	if _, err := checkPictures(e.Pictures); err != nil {
+		return err
 	}
-	if size > MaxPictureBytes {
-		return bad("pictures must hold at most %d bytes together", MaxPictureBytes)
+	if e.Brief != nil {
+		if err := e.Brief.validate(); err != nil {
+			return err
+		}
 	}
 	if _, err := ParseWeight(string(e.Weight)); err != nil {
 		return err
@@ -217,6 +209,47 @@ func (e Event) Validate() error {
 		}
 	}
 	return nil
+}
+
+// checkPictures checks the pictures one letter shows, and says how many
+// bytes they hold together.
+func checkPictures(pictures []Picture) (int, error) {
+	bad := func(format string, args ...any) (int, error) {
+		return 0, fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
+	}
+	if len(pictures) > MaxPictures {
+		return bad("at most %d pictures", MaxPictures)
+	}
+	seen, size := map[string]bool{}, 0
+	for _, p := range pictures {
+		switch {
+		case !pictureID.MatchString(p.ID):
+			return bad("a picture's id is letters, digits, dots, dashes, and underscores, with an optional @domain")
+		case seen[p.ID]:
+			return bad("picture %s is named twice", p.ID)
+		case !oneOf(p.Type, PictureTypes):
+			return bad("a picture is image/png, image/jpeg, or image/gif")
+		case len(p.Data) == 0:
+			return bad("picture %s holds nothing", p.ID)
+		}
+		seen[p.ID], size = true, size+len(p.Data)
+	}
+	if size > MaxPictureBytes {
+		return bad("pictures must hold at most %d bytes together", MaxPictureBytes)
+	}
+	return size, nil
+}
+
+// Bare is the event without what only a letter shows: its page and every
+// picture.
+func (e Event) Bare() Event {
+	e.Page, e.Pictures = "", nil
+	if e.Brief != nil && e.Brief.Pictures != nil {
+		b := *e.Brief
+		b.Pictures = nil
+		e.Brief = &b
+	}
+	return e
 }
 
 // Kind is how a channel is spoken to.
