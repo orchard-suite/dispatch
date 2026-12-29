@@ -392,7 +392,7 @@ func (o *Outbox) post(ctx context.Context, d notice.Delivery) (int, error) {
 	case notice.DiscordWebhook:
 		body, err = discord.Webhook(e)
 	default:
-		body, err = notice.Body(ch.Kind, e)
+		body, err = notice.Body(ch.Kind, e, o.store.Location(ctx))
 	}
 	if err != nil {
 		return 0, err

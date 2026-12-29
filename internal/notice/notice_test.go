@@ -83,7 +83,7 @@ func TestRetry(t *testing.T) {
 }
 
 func TestTeamsCard(t *testing.T) {
-	raw, err := Body(Teams, event())
+	raw, err := Body(Teams, event(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,14 +116,14 @@ func TestTeamsCard(t *testing.T) {
 func TestAnEventsPageIsItsLetterAndNothingElse(t *testing.T) {
 	e := event()
 	e.Page = `<html><body><h1>Edition 3</h1></body></html>`
-	l := Mail(e, "")
+	l := Mail(e, "", nil)
 	if l.HTML != e.Page {
 		t.Errorf("the letter is not the page: %s", l.HTML)
 	}
 	if !strings.Contains(l.Text, e.Title) {
 		t.Errorf("the plain text lost the event's words: %s", l.Text)
 	}
-	raw, err := Body(Webhook, e)
+	raw, err := Body(Webhook, e, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,10 +143,10 @@ func TestAPagesPicturesRideWithItsLetterAlone(t *testing.T) {
 	if err := e.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if l := Mail(e, ""); len(l.Pictures) != 1 || l.Pictures[0].ID != "chart-1@orrery" {
+	if l := Mail(e, "", nil); len(l.Pictures) != 1 || l.Pictures[0].ID != "chart-1@orrery" {
 		t.Errorf("the letter lost the pictures: %+v", l.Pictures)
 	}
-	raw, err := Body(Webhook, e)
+	raw, err := Body(Webhook, e, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1142,6 +1142,12 @@ components:
         dedup_key: {type: string, maxLength: 255, description: Ties the event to a thread of the producer's. Acknowledge and resolve need it.}
         text: {type: string, maxLength: 4000}
         page: {type: string, maxLength: 262144, description: "The event drawn by its producer as a whole HTML page, for mail alone: a person's letter is this page, with the event's own words as its plain text. No other medium or channel is given it, and no answer carries it back."}
+        pictures:
+          type: array
+          maxItems: 64
+          description: The pictures the page shows by content id, 1 MiB together, and only beside a page. A brief carries its own.
+          items: {$ref: "#/components/schemas/NoticePicture"}
+        brief: {$ref: "#/components/schemas/NoticeBrief"}
         severity: {type: string, enum: [critical, warning, info]}
         entity: {$ref: "#/components/schemas/NoticeRef"}
         facts:
@@ -1178,6 +1184,80 @@ components:
             the desk does not have refuses the event with a 400 naming it.
           items: {$ref: "#/components/schemas/NoticeTarget"}
         at: {type: string, format: date-time, description: When it happened; now when left out.}
+    NoticePicture:
+      type: object
+      required: [id, type, data]
+      properties:
+        id: {type: string, description: What a page or a span names it by.}
+        type: {type: string, enum: [image/png, image/jpeg, image/gif]}
+        data: {type: string, format: byte}
+    NoticeBrief:
+      type: object
+      description: >-
+        What the event says, in parts the producer fills and dispatch draws
+        for each medium: a letter, a Teams card, a chat message. It never says
+        how a part looks. What it leaves out is drawn from the event: the
+        headline from its title, and the blocks from its text and facts. With
+        blocks, the text and facts are drawn only where a medium takes no
+        brief, so a producer sends both.
+      properties:
+        over:
+          type: array
+          maxItems: 12
+          description: The line above the headline, what is done and to what.
+          items: {$ref: "#/components/schemas/NoticeSpan"}
+        headline: {type: string, maxLength: 500, description: The event in one sentence.}
+        place:
+          type: object
+          required: [name]
+          description: Where it happens. A live one is a place people use, and is marked.
+          properties:
+            name: {type: string, minLength: 1, maxLength: 100}
+            live: {type: boolean}
+        by: {type: string, maxLength: 500, description: Who asked.}
+        due: {type: string, format: date-time, description: "When it must be decided, said to each person in their own zone."}
+        blocks:
+          type: array
+          maxItems: 20
+          description: Read in order. Their rows are at most 60 together.
+          items: {$ref: "#/components/schemas/NoticeBlock"}
+        pictures:
+          type: array
+          maxItems: 64
+          description: What its things wear in a letter, 1 MiB together. No other medium is given them, and no answer carries them back.
+          items: {$ref: "#/components/schemas/NoticePicture"}
+    NoticeSpan:
+      type: object
+      required: [text]
+      description: A run of words in one tone. Spans are joined by a space.
+      properties:
+        text: {type: string, minLength: 1, maxLength: 500}
+        tone: {type: string, enum: ["", strong, quiet, thing, bad, warn, good], description: "How the words are meant, never their color. A thing is a name."}
+        picture: {type: string, description: "The id of the brief's picture a thing wears."}
+        dark: {type: string, description: The picture it wears where the reader's mail is dark.}
+    NoticeBlock:
+      type: object
+      required: [kind]
+      description: >-
+        One part of a brief. A callout is what a reader must know first, and
+        prose is written lines: both have lines. Changes are a titled list of
+        things and what happens to each, and have rows.
+      properties:
+        kind: {type: string, enum: [callout, changes, prose]}
+        title: {type: string, maxLength: 100, description: Required for changes.}
+        count: {type: integer, minimum: 0, description: How many things the title counts.}
+        lines: {type: array, maxItems: 20, items: {type: string, minLength: 1, maxLength: 1000}}
+        rows:
+          type: array
+          items:
+            type: object
+            required: [act, line]
+            properties:
+              act: {type: string, enum: [remove, replace, change, add, import]}
+              line: {type: array, minItems: 1, maxItems: 12, items: {$ref: "#/components/schemas/NoticeSpan"}}
+              under: {type: string, maxLength: 500, description: A quiet line under it.}
+              count: {type: integer, minimum: 0, description: "How many things the row stands for, when they changed alike; one when left out."}
+        more: {type: integer, minimum: 0, description: How many of its things the rows leave out.}
     NoticeTarget:
       type: object
       description: Exactly one of person, group, or chain.

@@ -135,6 +135,12 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   and their steps, pages, and messages. `reach.go` is weights, threads and
   their moves, a person's rules and quiet hours, and `Person.Plan`, which
   says when each medium is sent. `mail.go` is an event as a letter.
+- `internal/notice/brief.go` is what an event says in parts (`Brief`): a
+  producer fills them, and each medium draws them in its own look
+  (`mail.go`, `card.go`, `internal/discord`). A producer never sends a
+  color or a size, and a new kind of part is a new `BlockKind` drawn by
+  every medium. A letter's look is one table (`looks`), light and dark
+  beside each other. Times are said in the reader's zone, else the desk's.
 - `internal/store/directory.go` holds people, groups, chains, and the
   schema upgrades counted by `PRAGMA user_version`; a change to an existing
   table is a new entry at the end of `upgrades`, never an edit of one that

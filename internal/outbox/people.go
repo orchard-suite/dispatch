@@ -46,7 +46,7 @@ func (o *Outbox) UseMail(m mail.Sender) {
 type mailPerson struct{ m mail.Sender }
 
 func (mp mailPerson) SendPerson(ctx context.Context, out notice.Outgoing) (int, error) {
-	return mp.m.Send(ctx, out.Person.Email, notice.Mail(out.Event, out.Ack))
+	return mp.m.Send(ctx, out.Person.Email, notice.Mail(out.Event, out.Ack, out.Zone))
 }
 
 // UseTeams sends Teams chats to people through t.
@@ -399,7 +399,11 @@ func (o *Outbox) postPerson(ctx context.Context, m notice.Message) (int, error) 
 	if sender == nil {
 		return 0, fmt.Errorf("%w: this desk does not send by %s", notice.ErrUnreachable, m.Medium)
 	}
-	return sender.SendPerson(ctx, notice.Outgoing{Person: p, Event: e, Ack: ack, PageID: m.PageID, MessageID: m.ID})
+	var own string
+	if p.Quiet != nil {
+		own = p.Quiet.Zone
+	}
+	return sender.SendPerson(ctx, notice.Outgoing{Person: p, Event: e, Ack: ack, PageID: m.PageID, MessageID: m.ID, Zone: o.store.Location(ctx, own)})
 }
 
 // escalate tells the next step of every page whose wait ran out, and ends
@@ -597,10 +601,7 @@ func (o *Outbox) overBudget(ctx context.Context, email string, now time.Time) (t
 	if err != nil || n < settings.PersonPages {
 		return now, false
 	}
-	loc, err := time.LoadLocation(settings.Zone)
-	if err != nil || settings.Zone == "" {
-		loc = time.UTC
-	}
+	loc := settings.Location()
 	local := now.In(loc)
 	morning := time.Date(local.Year(), local.Month(), local.Day(), 7, 0, 0, 0, loc)
 	if !morning.After(local) {
