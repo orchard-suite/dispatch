@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/orchard-suite/dispatch/internal/notice"
 )
@@ -72,4 +73,17 @@ func New(cfg Config) (Sender, error) {
 		return NewGraph(GraphConfig{AppID: cfg.GraphAppID, TenantID: cfg.GraphTenantID, TokenFile: cfg.TokenFile, From: cfg.From})
 	}
 	return NewSMTP(cfg.SMTPURL, cfg.From)
+}
+
+// pictureName is the file name a picture is attached under: its content id
+// before any @, with the extension of its type.
+func pictureName(p notice.Picture) string {
+	name, _, _ := strings.Cut(p.ID, "@")
+	switch p.Type {
+	case "image/jpeg":
+		return name + ".jpg"
+	case "image/gif":
+		return name + ".gif"
+	}
+	return name + ".png"
 }

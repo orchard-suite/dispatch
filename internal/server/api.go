@@ -326,7 +326,7 @@ func (s *Server) apiEvent(w http.ResponseWriter, r *http.Request, by caller) {
 		return
 	}
 	var e notice.Event
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10+2*notice.MaxPage)).Decode(&e); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10+2*notice.MaxPage+2*notice.MaxPictureBytes)).Decode(&e); err != nil {
 		writeError(w, http.StatusBadRequest, "the body must be one event as JSON")
 		return
 	}
@@ -340,6 +340,6 @@ func (s *Server) apiEvent(w http.ResponseWriter, r *http.Request, by caller) {
 	if s.failed(w, r, err, "event") {
 		return
 	}
-	got.Event.Page = ""
+	got.Event.Page, got.Event.Pictures = "", nil
 	writeJSON(w, http.StatusAccepted, got)
 }

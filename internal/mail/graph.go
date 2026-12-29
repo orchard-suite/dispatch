@@ -67,14 +67,21 @@ func (g *Graph) Send(ctx context.Context, to string, l notice.Letter) (int, erro
 	if err != nil {
 		return 0, err
 	}
-	body, _ := json.Marshal(map[string]any{
-		"message": map[string]any{
-			"subject":      l.Subject,
-			"body":         map[string]string{"contentType": "HTML", "content": l.HTML},
-			"toRecipients": []any{map[string]any{"emailAddress": map[string]string{"address": to}}},
-		},
-		"saveToSentItems": false,
-	})
+	message := map[string]any{
+		"subject":      l.Subject,
+		"body":         map[string]string{"contentType": "HTML", "content": l.HTML},
+		"toRecipients": []any{map[string]any{"emailAddress": map[string]string{"address": to}}},
+	}
+	// Each picture rides inline, named by the content id the HTML shows it by.
+	if len(l.Pictures) > 0 {
+		attached := make([]any, 0, len(l.Pictures))
+		for _, p := range l.Pictures {
+			attached = append(attached, map[string]any{"@odata.type": "#microsoft.graph.fileAttachment", "name": pictureName(p), "contentType": p.Type,
+				"contentBytes": p.Data, "contentId": p.ID, "isInline": true})
+		}
+		message["attachments"] = attached
+	}
+	body, _ := json.Marshal(map[string]any{"message": message, "saveToSentItems": false})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(g.cfg.GraphURL, "/")+"/v1.0/users/"+url.PathEscape(g.cfg.From)+"/sendMail", strings.NewReader(string(body)))
 	if err != nil {
 		return 0, err

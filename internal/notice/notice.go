@@ -71,7 +71,11 @@ type Event struct {
 	// Page is the event drawn by its producer as a whole HTML page, for
 	// mail alone: a letter's body is the page, and no other medium or
 	// channel is given it.
-	Page     string            `json:"page,omitempty"`
+	Page string `json:"page,omitempty"`
+	// Pictures are the pictures the page shows by content id
+	// (src="cid:<id>"), sent inside the letter so a mail client shows them
+	// with nothing to load. Only a page has them.
+	Pictures []Picture         `json:"pictures,omitempty"`
 	Severity string            `json:"severity,omitempty"`
 	Entity   *Ref              `json:"entity,omitempty"`
 	Facts    []Fact            `json:"facts,omitempty"`
@@ -88,6 +92,27 @@ type Event struct {
 	Thread int64     `json:"thread,omitempty"`
 	At     time.Time `json:"at"`
 }
+
+// Picture is one picture a page shows: its content id, its type, and its
+// bytes (base64 in JSON).
+type Picture struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	Data []byte `json:"data"`
+}
+
+// MaxPictures is the most pictures one page holds, and MaxPictureBytes the
+// most bytes they hold together.
+const (
+	MaxPictures     = 64
+	MaxPictureBytes = 1 << 20
+)
+
+// PictureTypes are the types a picture may be: what every mail client
+// draws inline.
+var PictureTypes = []string{"image/png", "image/jpeg", "image/gif"}
+
+var pictureID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(@[A-Za-z0-9.-]{1,63})?$`)
 
 // MaxLabels is the most labels an event holds.
 const MaxLabels = 30
@@ -119,6 +144,10 @@ func (e Event) Validate() error {
 		return bad("text must be at most 4000 characters")
 	case len(e.Page) > MaxPage:
 		return bad("page must be at most %d bytes", MaxPage)
+	case len(e.Pictures) > 0 && e.Page == "":
+		return bad("pictures go with a page, which shows them")
+	case len(e.Pictures) > MaxPictures:
+		return bad("at most %d pictures", MaxPictures)
 	case e.Severity != "" && !oneOf(e.Severity, Severities):
 		return bad("severity must be critical, warning, or info")
 	case len(e.Facts) > 20:
@@ -137,6 +166,23 @@ func (e Event) Validate() error {
 		return bad("dedup_key must be at most 255 characters")
 	case e.Move != "" && e.Move != Trigger && e.DedupKey == "":
 		return bad("acknowledge and resolve need the dedup_key of what they move")
+	}
+	seen, size := map[string]bool{}, 0
+	for _, p := range e.Pictures {
+		switch {
+		case !pictureID.MatchString(p.ID):
+			return bad("a picture's id is letters, digits, dots, dashes, and underscores, with an optional @domain")
+		case seen[p.ID]:
+			return bad("picture %s is named twice", p.ID)
+		case !oneOf(p.Type, PictureTypes):
+			return bad("a picture is image/png, image/jpeg, or image/gif")
+		case len(p.Data) == 0:
+			return bad("picture %s holds nothing", p.ID)
+		}
+		seen[p.ID], size = true, size+len(p.Data)
+	}
+	if size > MaxPictureBytes {
+		return bad("pictures must hold at most %d bytes together", MaxPictureBytes)
 	}
 	if _, err := ParseWeight(string(e.Weight)); err != nil {
 		return err
