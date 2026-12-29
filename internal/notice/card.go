@@ -12,7 +12,7 @@ func Body(kind Kind, e Event) ([]byte, error) {
 	case Teams:
 		return json.Marshal(teamsMessage(e))
 	case Webhook:
-		e.Page = ""
+		e.Page, e.Pictures = "", nil
 		return json.Marshal(map[string]any{"event": e})
 	}
 	return nil, fmt.Errorf("%w: no channel kind %q", ErrInvalid, kind)

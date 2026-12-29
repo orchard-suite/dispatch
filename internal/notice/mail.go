@@ -6,12 +6,13 @@ import (
 	"strings"
 )
 
-// Letter is an event as an email: a subject, an HTML body, and the same in
-// plain text.
+// Letter is an event as an email: a subject, an HTML body, the same in
+// plain text, and the pictures the HTML shows by content id.
 type Letter struct {
-	Subject string
-	HTML    string
-	Text    string
+	Subject  string
+	HTML     string
+	Text     string
+	Pictures []Picture
 }
 
 var letterHTML = template.Must(template.New("letter").Parse(`<!doctype html>
@@ -61,10 +62,11 @@ func Mail(e Event, ack string) Letter {
 		subject = "[warning] " + subject
 	}
 	html := buf.String()
+	var pictures []Picture
 	if e.Page != "" {
-		html = e.Page
+		html, pictures = e.Page, e.Pictures
 	}
-	return Letter{Subject: subject, HTML: html, Text: t.String()}
+	return Letter{Subject: subject, HTML: html, Text: t.String(), Pictures: pictures}
 }
 
 func letterFacts(e Event) []Fact {

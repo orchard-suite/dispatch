@@ -135,3 +135,37 @@ func TestAnEventsPageIsItsLetterAndNothingElse(t *testing.T) {
 		t.Errorf("a page over the limit was taken: %v", err)
 	}
 }
+
+func TestAPagesPicturesRideWithItsLetterAlone(t *testing.T) {
+	e := event()
+	e.Page = `<html><body><img src="cid:chart-1@orrery"></body></html>`
+	e.Pictures = []Picture{{ID: "chart-1@orrery", Type: "image/png", Data: []byte("png")}}
+	if err := e.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if l := Mail(e, ""); len(l.Pictures) != 1 || l.Pictures[0].ID != "chart-1@orrery" {
+		t.Errorf("the letter lost the pictures: %+v", l.Pictures)
+	}
+	raw, err := Body(Webhook, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "pictures") {
+		t.Errorf("a webhook channel was given the pictures: %s", raw)
+	}
+	for name, bad := range map[string]func(*Event){
+		"no page":    func(e *Event) { e.Page = "" },
+		"a bad id":   func(e *Event) { e.Pictures[0].ID = "chart 1" },
+		"twice":      func(e *Event) { e.Pictures = append(e.Pictures, e.Pictures[0]) },
+		"a bad type": func(e *Event) { e.Pictures[0].Type = "image/svg+xml" },
+		"empty":      func(e *Event) { e.Pictures[0].Data = nil },
+		"too large":  func(e *Event) { e.Pictures[0].Data = make([]byte, MaxPictureBytes+1) },
+	} {
+		c := e
+		c.Pictures = append([]Picture(nil), e.Pictures...)
+		bad(&c)
+		if err := c.Validate(); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s was taken: %v", name, err)
+		}
+	}
+}

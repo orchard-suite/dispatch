@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -128,22 +129,24 @@ func (s *SMTP) send(ctx context.Context, to string, l notice.Letter) error {
 	return c.Quit()
 }
 
-// message is the letter as MIME: a plain text part and an HTML part.
+// message is the letter as MIME: a plain text part and an HTML part, the
+// HTML beside its pictures in one related part when it shows any.
 func (s *SMTP) message(to string, l notice.Letter) []byte {
 	var raw [12]byte
 	_, _ = rand.Read(raw[:])
-	boundary := "dispatch-" + hex.EncodeToString(raw[:])
+	id := hex.EncodeToString(raw[:])
+	alternative, related := "dispatch-"+id, "dispatch-related-"+id
 	var b strings.Builder
 	head := func(k, v string) { b.WriteString(k + ": " + v + "\r\n") }
 	head("From", s.from)
 	head("To", to)
 	head("Subject", mime.QEncoding.Encode("utf-8", l.Subject))
 	head("Date", time.Now().UTC().Format(time.RFC1123Z))
-	head("Message-ID", "<"+hex.EncodeToString(raw[:])+"@dispatch>")
+	head("Message-ID", "<"+id+"@dispatch>")
 	head("MIME-Version", "1.0")
-	head("Content-Type", `multipart/alternative; boundary="`+boundary+`"`)
+	head("Content-Type", `multipart/alternative; boundary="`+alternative+`"`)
 	b.WriteString("\r\n")
-	part := func(kind, body string) {
+	part := func(boundary, kind, body string) {
 		b.WriteString("--" + boundary + "\r\n")
 		head("Content-Type", kind+"; charset=utf-8")
 		head("Content-Transfer-Encoding", "quoted-printable")
@@ -153,8 +156,30 @@ func (s *SMTP) message(to string, l notice.Letter) []byte {
 		_ = qp.Close()
 		b.WriteString("\r\n")
 	}
-	part("text/plain", l.Text)
-	part("text/html", l.HTML)
-	b.WriteString("--" + boundary + "--\r\n")
+	part(alternative, "text/plain", l.Text)
+	if len(l.Pictures) == 0 {
+		part(alternative, "text/html", l.HTML)
+	} else {
+		b.WriteString("--" + alternative + "\r\n")
+		head("Content-Type", `multipart/related; type="text/html"; boundary="`+related+`"`)
+		b.WriteString("\r\n")
+		part(related, "text/html", l.HTML)
+		for _, p := range l.Pictures {
+			b.WriteString("--" + related + "\r\n")
+			head("Content-Type", p.Type)
+			head("Content-Transfer-Encoding", "base64")
+			head("Content-ID", "<"+p.ID+">")
+			head("Content-Disposition", `inline; filename="`+pictureName(p)+`"`)
+			b.WriteString("\r\n")
+			enc := base64.StdEncoding.EncodeToString(p.Data)
+			for len(enc) > 76 {
+				b.WriteString(enc[:76] + "\r\n")
+				enc = enc[76:]
+			}
+			b.WriteString(enc + "\r\n")
+		}
+		b.WriteString("--" + related + "--\r\n")
+	}
+	b.WriteString("--" + alternative + "--\r\n")
 	return []byte(b.String())
 }
