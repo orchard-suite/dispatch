@@ -231,6 +231,14 @@ features:
     - PUT /v1/kinds
     pages: [/notifications]
     tools: [send_event]
+- id: answers
+  title: Answers to notices, and mail to products
+  domain: signals
+  status: released
+  surfaces:
+    api:
+    - PUT /v1/addresses
+    - GET /v1/answers/{id}/files/{n}
 - id: status-page
   title: Status page
   domain: publish

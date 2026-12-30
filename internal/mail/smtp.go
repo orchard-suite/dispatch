@@ -142,7 +142,18 @@ func (s *SMTP) message(to string, l notice.Letter) []byte {
 	head("To", to)
 	head("Subject", mime.QEncoding.Encode("utf-8", l.Subject))
 	head("Date", time.Now().UTC().Format(time.RFC1123Z))
-	head("Message-ID", "<"+id+"@dispatch>")
+	if l.ReplyTo != "" {
+		head("Reply-To", l.ReplyTo)
+	}
+	if l.ID != "" {
+		head("Message-ID", "<"+l.ID+">")
+	} else {
+		head("Message-ID", "<"+id+"@dispatch>")
+	}
+	// A machine sent it (RFC 3834), so no machine answers it.
+	head("Auto-Submitted", "auto-generated")
+	head("X-Auto-Response-Suppress", "All")
+	head(OwnHeader, "notice")
 	head("MIME-Version", "1.0")
 	head("Content-Type", `multipart/alternative; boundary="`+alternative+`"`)
 	b.WriteString("\r\n")

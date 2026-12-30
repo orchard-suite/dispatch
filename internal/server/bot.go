@@ -105,7 +105,7 @@ func (s *Server) UseBot(cfg BotConfig) {
 }
 
 // helpText is what the bot says when someone writes to it.
-const helpText = "I'm the platform's voice in Teams. I post alerts, approvals, and deploys to the channels dispatch sends them to. I don't take commands yet."
+const helpText = "I'm the platform's voice in Teams. I post alerts, approvals, and deploys to the channels dispatch sends them to. To answer one, write in the box on its card. I don't take commands yet."
 
 // apiBot is the bot service's door: POST /api/messages on the machine port.
 // It trusts only a token the bot service signed for this bot.
@@ -212,7 +212,11 @@ func (s *Server) botAct(ctx context.Context, r *http.Request, a teams.Activity) 
 		} `json:"authentication"`
 		State string `json:"state"`
 	}
-	if err := json.Unmarshal(a.Value, &v); err != nil || v.Action.Verb != notice.ActVerb {
+	err := json.Unmarshal(a.Value, &v)
+	if err == nil && v.Action.Verb == notice.ReplyVerb {
+		return s.botAnswer(ctx, r, a, v.Action.Data)
+	}
+	if err != nil || v.Action.Verb != notice.ActVerb {
 		s.logRequest(ctx, slog.LevelWarn, "bot card action not understood", r)
 		return say("I don't know that button.")
 	}
@@ -264,6 +268,76 @@ func (s *Server) botAct(ctx context.Context, r *http.Request, a teams.Activity) 
 		}
 		return say(e.Producer + " said no: " + answer)
 	}
+}
+
+// botAnswer hands on what someone typed on a bot card, as the person whose
+// Teams account sent it, and shows the card with what came of it.
+func (s *Server) botAnswer(ctx context.Context, r *http.Request, a teams.Activity, data notice.ActData) map[string]any {
+	say := func(text string) map[string]any {
+		return map[string]any{"statusCode": 200, "type": "application/vnd.microsoft.activity.message", "value": text}
+	}
+	e, err := s.store.Event(ctx, data.Event)
+	if err != nil || s.answers == nil || !e.Answers {
+		s.logRequest(ctx, slog.LevelWarn, "bot answer refused: nothing takes it", r, "event", data.Event)
+		return say("This message takes no answers.")
+	}
+	if strings.TrimSpace(data.Reply) == "" {
+		return say("Write your answer in the box first.")
+	}
+	person, err := s.teamsPerson(ctx, a.From.ID)
+	if err != nil {
+		s.logRequest(ctx, slog.LevelError, "bot answer: person not read", r, "event", e.ID, "error", err)
+		return say("I couldn't read who you are just now. Try again in a minute.")
+	}
+	if person == "" {
+		s.logRequest(ctx, slog.LevelWarn, "bot answer refused: no address for this account", r, "event", e.ID)
+		s.metrics.Reply(ctx, "teams", "refused")
+		return say("I don't know your address, so I can't say who answered.")
+	}
+	origin := a.ID
+	if origin == "" {
+		origin = pressKey(e.ID, -1, a.From.ID+":"+data.Reply)
+	}
+	said, err := s.answers.Chat(ctx, notice.TeamsChat, e, person, origin, data.Reply)
+	if err != nil {
+		s.logRequest(ctx, slog.LevelError, "bot answer not kept", r, "event", e.ID, "error", err)
+		return say("That did not work. Try again in a minute.")
+	}
+	return map[string]any{"statusCode": 200, "type": "application/vnd.microsoft.card.adaptive",
+		"value": notice.AnsweredCard(s.bot.offered(e), said, s.store.Location(ctx))}
+}
+
+// teamsPerson is the address of a Teams account: the person it was learned
+// for, or whoever has it in a team the bot is in. "" is nobody's.
+func (s *Server) teamsPerson(ctx context.Context, account string) (string, error) {
+	p, err := s.store.PersonByTeams(ctx, account)
+	if err == nil {
+		return p.Email, nil
+	}
+	if !errors.Is(err, store.ErrNotFound) || account == "" {
+		return "", err
+	}
+	teamsIn, err := s.store.BotTeams(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, t := range teamsIn {
+		members, err := s.bot.Bot.Members(ctx, t.ServiceURL, t.ID)
+		if err != nil {
+			return "", fmt.Errorf("the roster of a team the bot is in: %w", err)
+		}
+		for _, m := range members {
+			if m.ID != account {
+				continue
+			}
+			for _, address := range []string{m.Email, m.UserPrincipalName} {
+				if n, err := notice.NormalEmail(address); err == nil {
+					return n, nil
+				}
+			}
+		}
+	}
+	return "", nil
 }
 
 // pressKey names one person's press of one button, so a press sent twice

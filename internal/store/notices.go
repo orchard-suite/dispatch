@@ -171,19 +171,33 @@ func (s *Store) DeleteSubscription(ctx context.Context, id int64) error {
 
 // InsertEvent stores an event, or finds the one its producer already sent
 // under the same key. fresh is false for a repeat.
-func (s *Store) InsertEvent(ctx context.Context, e notice.Event, at time.Time) (stored notice.Event, fresh bool, err error) {
+//
+// sealedReply is its reply token, sealed, kept beside it in the same
+// transaction; "" keeps none.
+func (s *Store) InsertEvent(ctx context.Context, e notice.Event, sealedReply string, at time.Time) (stored notice.Event, fresh bool, err error) {
+	e.Reply = nil
 	body, err := json.Marshal(e)
 	if err != nil {
 		return e, false, err
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO notice_events (producer, key, kind, body, received_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (producer, key) DO NOTHING`,
-		e.Producer, e.Key, e.Kind, string(body), fmtTime(at))
-	if err != nil {
-		return e, false, err
-	}
-	if n, _ := res.RowsAffected(); n == 1 {
-		e.ID, err = res.LastInsertId()
-		return e, true, err
+	err = s.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `INSERT INTO notice_events (producer, key, kind, body, received_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (producer, key) DO NOTHING`,
+			e.Producer, e.Key, e.Kind, string(body), fmtTime(at))
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return nil
+		}
+		fresh = true
+		if e.ID, err = res.LastInsertId(); err != nil || sealedReply == "" {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO event_replies (event_id, token) VALUES (?, ?)`, e.ID, sealedReply)
+		return err
+	})
+	if err != nil || fresh {
+		return e, fresh, err
 	}
 	var id int64
 	var raw string

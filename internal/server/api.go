@@ -56,6 +56,8 @@ func (s *Server) apiRoutes() []apiRoute {
 		{"GET /v1/outcomes", s.token(s.apiOutcomes)},
 		{"POST /v1/events", s.token(s.apiEvent)},
 		{"PUT /v1/kinds", s.token(s.apiKinds)},
+		{"PUT /v1/addresses", s.token(s.apiAddresses)},
+		{"GET /v1/answers/{id}/files/{n}", s.token(s.apiAnswerFile)},
 		{"POST /v1/sms", s.token(s.apiSMS)},
 		{"POST /v2/enqueue", http.HandlerFunc(s.apiPagerDuty)},
 		{"POST /v1/heartbeats/{name}", s.token(s.apiBeat)},

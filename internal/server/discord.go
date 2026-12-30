@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/orchard-suite/dispatch/internal/discord"
+	"github.com/orchard-suite/dispatch/internal/notice"
 	"github.com/orchard-suite/dispatch/internal/store"
 )
 
@@ -44,7 +45,11 @@ func (s *Server) apiDiscord(w http.ResponseWriter, r *http.Request) {
 	case discord.Ping:
 		writeJSON(w, http.StatusOK, map[string]int{"type": discord.Pong})
 		return
-	case discord.Component:
+	case discord.Component, discord.Submit:
+		if id, ok := strings.CutPrefix(in.Data.CustomID, discord.ReplyID+":"); ok {
+			writeJSON(w, http.StatusOK, s.discordAnswer(r, in, id))
+			return
+		}
 		writeJSON(w, http.StatusOK, discord.Reply(s.discordPress(r, in)))
 		return
 	}
@@ -93,4 +98,38 @@ func (s *Server) discordPress(r *http.Request, in discord.Interaction) string {
 		return "You have it. Nobody else in the chain is told."
 	}
 	return "Passed on: the next step is told now."
+}
+
+// discordAnswer opens the box to answer an event in, and hands on what was
+// typed there as the person whose account sent it.
+func (s *Server) discordAnswer(r *http.Request, in discord.Interaction, idText string) map[string]any {
+	ctx := r.Context()
+	id, err := strconv.ParseInt(idText, 10, 64)
+	if err != nil {
+		return discord.Reply("dispatch does not know that button.")
+	}
+	e, err := s.store.Event(ctx, id)
+	if err != nil || s.answers == nil || !e.Answers {
+		s.logRequest(ctx, slog.LevelWarn, "discord answer refused: nothing takes it", r, "event", id)
+		return discord.Reply("This message takes no answers.")
+	}
+	p, err := s.store.PersonByDiscord(ctx, in.Who())
+	if errors.Is(err, store.ErrNotFound) {
+		s.logRequest(ctx, slog.LevelWarn, "discord answer refused: no person has this account", r, "event", id)
+		s.metrics.Reply(ctx, "discord", "refused")
+		return discord.Reply("This Discord account is on nobody's Me page in dispatch, so it cannot answer.")
+	}
+	if err != nil {
+		s.logRequest(ctx, slog.LevelError, "discord person not read", r, "error", err)
+		return discord.Reply("dispatch could not read who you are; try again.")
+	}
+	if in.Type == discord.Component {
+		return discord.AskReply(e)
+	}
+	said, err := s.answers.Chat(ctx, notice.Discord, e, p.Email, in.ID, in.Typed())
+	if err != nil {
+		s.logRequest(ctx, slog.LevelError, "discord answer not kept", r, "event", id, "error", err)
+		return discord.Reply("That did not work; try again.")
+	}
+	return discord.Reply(said)
 }

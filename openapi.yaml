@@ -530,6 +530,92 @@ paths:
                 $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/ServerError"
+  /v1/addresses:
+    put:
+      operationId: registerAddresses
+      summary: Register the addresses a product takes mail at
+      description: >-
+        Mail to one of these addresses is handed to the product as a
+        `dispatch.mail.received` event (see `webhooks`), with its files. The
+        producer is the token's name, and the body is its whole set: an
+        address left out is given up, and an empty list gives up all of them.
+        An address must reach the mailbox the desk reads, such as one with
+        `+beacon` before its `@`, or an alias of that mailbox. An address
+        another product holds is refused and named. Neither a personal token
+        nor the shared secret may register one.
+      tags: [notices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [addresses]
+              properties:
+                addresses:
+                  type: array
+                  maxItems: 100
+                  items: {type: string, format: email}
+            examples:
+              one:
+                value: {addresses: [desk+beacon@example.com]}
+      responses:
+        "200":
+          description: The product's set is now this one.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [addresses]
+                properties:
+                  addresses: {type: integer, description: How many addresses the product now holds.}
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: A personal token, or the shared secret.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Another product holds an address, the desk reads no mail, or it knows no door that takes this product's answers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /v1/answers/{id}/files/{n}:
+    get:
+      operationId: readAnswerFile
+      summary: Read a file that came with an answer
+      description: >-
+        One file of an answer the product was handed, at the `path` its event
+        gave. Only the token of the product the answer went to reads it, for
+        30 days after the answer was handed on. It is a stranger's file:
+        check it as one.
+      tags: [notices]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, description: The answer's id, which is its event's id.}
+        - {name: n, in: path, required: true, schema: {type: integer, minimum: 0}, description: "The file's place in the event's `files`."}
+      responses:
+        "200":
+          description: The file's bytes, always as an attachment.
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such file, or not this product's.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /v1/sms:
     post:
       operationId: receiveSmsEvents
@@ -1014,6 +1100,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+webhooks:
+  answer:
+    post:
+      operationId: receiveAnswer
+      summary: An answer, sent to a product
+      description: >-
+        What dispatch posts to the URL `ANSWERS_TO` gives a product, as its
+        own Entra app with a token for the scope given there. A 2xx takes it.
+        A 400, 409, 410, 413, 415, or 422 refuses it for good. Anything else
+        is tried again for three days. An event sent again has the same id.
+      tags: [notices]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/cloudevents+json:
+            schema:
+              $ref: "#/components/schemas/AnswerEvent"
+      responses:
+        "202":
+          description: The product took the answer.
 components:
   securitySchemes:
     bearer:
@@ -1186,7 +1293,68 @@ components:
             not in the desk's directory is still sent email. A group or chain
             the desk does not have refuses the event with a 400 naming it.
           items: {$ref: "#/components/schemas/NoticeTarget"}
+        reply:
+          type: object
+          required: [token]
+          description: >-
+            Lets people answer the event: by replying to its mail, in the box
+            on the Teams bot's card, or with the Discord bot's Reply button.
+            Each answer goes to the producer's door as a
+            `dispatch.reply.received` event (see `webhooks`) that carries the
+            token back. It is taken only from a producer `ANSWERS_TO` names;
+            any other event is sent all the same, with no way to answer.
+          properties:
+            token: {type: string, minLength: 1, maxLength: 2000, description: "The producer's own word for what is answered. Kept sealed, handed back as it came, and shown to nobody."}
         at: {type: string, format: date-time, description: When it happened; now when left out.}
+    ReceivedAnswer:
+      type: object
+      required: [medium, from, vouched, text, files]
+      description: >-
+        What a person sent back. It gives them no authority: `from` is only a
+        claim while `vouched` is false, and what an answer may do is the
+        product's to decide.
+      properties:
+        token: {type: string, description: "The event's own reply token. On a reply alone."}
+        notice:
+          type: object
+          required: [kind, key]
+          description: The event that was answered. On a reply alone.
+          properties:
+            kind: {type: string}
+            key: {type: string}
+            person: {type: string, format: email, description: "Who was told, when the notice went to one person. An answer can come from someone it was passed on to."}
+        address: {type: string, format: email, description: The registered address mail came to. On mail alone.}
+        subject: {type: string, description: On mail alone.}
+        medium: {type: string, enum: [email, teams, discord]}
+        from: {type: string, format: email, description: The sender's address.}
+        vouched: {type: boolean, description: "Whether the service that carried it vouched that `from` sent it: the mailbox's own check of the mail, or the chat's sign-in."}
+        text: {type: string, description: "The new words alone, with quoted text and signatures taken off, at most 20000 characters. Longer words are cut here and whole in a file named message.txt."}
+        files:
+          type: array
+          maxItems: 25
+          items:
+            type: object
+            required: [name, type, size, sha256, path]
+            properties:
+              name: {type: string}
+              type: {type: string, description: What the sender's mail called it.}
+              size: {type: integer}
+              sha256: {type: string}
+              path: {type: string, description: "Where to read it on this API, with the product's own token.", examples: [/v1/answers/3f1c/files/0]}
+    AnswerEvent:
+      type: object
+      required: [specversion, id, source, type, time, actor, authority, cause, data]
+      description: A CloudEvents 1.0 envelope.
+      properties:
+        specversion: {const: "1.0"}
+        id: {type: string, description: The answer's id. The same answer sent again has the same id.}
+        source: {type: string, description: "`app:` and the client id dispatch signs in as."}
+        type: {type: string, enum: [dispatch.reply.received, dispatch.mail.received]}
+        time: {type: string, format: date-time}
+        actor: {type: string, description: "dispatch's app, as in `source`: it hands the answer on, and the person who answered is in `data`."}
+        authority: {type: string, description: "The same app. The sender's authority is the product's to work out."}
+        cause: {type: string, description: "The answered event's key, or the answer's own id for mail."}
+        data: {$ref: "#/components/schemas/ReceivedAnswer"}
     NoticePicture:
       type: object
       required: [id, type, data]

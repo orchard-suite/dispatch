@@ -70,7 +70,14 @@ func (g *Graph) Send(ctx context.Context, to string, l notice.Letter) (int, erro
 	message := map[string]any{
 		"subject":      l.Subject,
 		"body":         map[string]string{"contentType": "HTML", "content": l.HTML},
-		"toRecipients": []any{map[string]any{"emailAddress": map[string]string{"address": to}}},
+		"toRecipients": []any{address(to)},
+		// Graph lets an app set only headers of its own, so these say a
+		// machine sent it: Exchange answers no such mail by itself, and
+		// dispatch knows its own.
+		"internetMessageHeaders": []map[string]string{{"name": OwnHeader, "value": "notice"}, {"name": "X-Auto-Response-Suppress", "value": "All"}},
+	}
+	if l.ReplyTo != "" {
+		message["replyTo"] = []any{address(l.ReplyTo)}
 	}
 	// Each picture rides inline, named by the content id the HTML shows it by.
 	if len(l.Pictures) > 0 {
@@ -108,4 +115,9 @@ func (g *Graph) Send(ctx context.Context, to string, l notice.Letter) (int, erro
 		return res.StatusCode, fmt.Errorf("Graph answered %d %s: %s", res.StatusCode, said.Error.Code, entra.FirstLine(said.Error.Message))
 	}
 	return res.StatusCode, nil
+}
+
+// address is one address as Graph writes a recipient.
+func address(a string) map[string]any {
+	return map[string]any{"emailAddress": map[string]string{"address": a}}
 }

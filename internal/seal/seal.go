@@ -5,6 +5,7 @@ package seal
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -15,6 +16,7 @@ var ErrNoKey = errors.New("SECRET_KEY is not set, so no secret can be kept")
 
 type Sealer struct {
 	aead cipher.AEAD
+	sign [sha256.Size]byte
 }
 
 // New makes a sealer from key. An empty key gives a sealer that refuses
@@ -32,7 +34,7 @@ func New(key string) (*Sealer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Sealer{aead: aead}, nil
+	return &Sealer{aead: aead, sign: sha256.Sum256([]byte("dispatch signs\x00" + key))}, nil
 }
 
 // Keeps says whether secrets can be sealed.
@@ -62,4 +64,15 @@ func (s *Sealer) Open(sealed string) (string, error) {
 		return "", errors.New("the sealed value does not open with this SECRET_KEY")
 	}
 	return string(plain), nil
+}
+
+// Sign is a keyed digest of text, which only this key makes: what carries
+// it was made here.
+func (s *Sealer) Sign(text string) ([]byte, error) {
+	if s.aead == nil {
+		return nil, ErrNoKey
+	}
+	mac := hmac.New(sha256.New, s.sign[:])
+	mac.Write([]byte(text))
+	return mac.Sum(nil), nil
 }
