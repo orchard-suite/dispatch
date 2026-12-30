@@ -394,9 +394,9 @@ A product sends what happened as an **event** (`POST /v1/events`); a
   token, so the producer decides whether they may. The card then says who
   did what; a refusal shows only to the person who clicked. An action may
   carry a `body`, the JSON the call sends, so a question's choices are
-  buttons that answer it. Only the producers `BOT_ACTS_FOR` lists get
-  buttons; a `teams` webhook card
-  never has them.
+  buttons that answer it, and each call carries an `Idempotency-Key`, the
+  same for a press sent twice. Only the producers `BOT_ACTS_FOR` lists get
+  buttons; a `teams` webhook card never has them.
 - The desk's own incidents are events too: `incident.opened`,
   `incident.state_changed`, `incident.cleared`, and `incident.escalated`,
   which says an incident's severity rose, because a worse alert joined it

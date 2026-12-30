@@ -1164,7 +1164,9 @@ components:
           description: >-
             Calls on the producer's own API that the Teams bot shows as buttons.
             Whoever clicks one signs in and the bot makes the call as them, so the
-            producer decides whether they may. Only a producer the bot acts for
+            producer decides whether they may. The call carries an
+            Idempotency-Key, the same each time that person presses that button,
+            so a press sent twice may change the product once. Only a producer the bot acts for
             gets its actions shown; a webhook channel never shows them.
           items:
             type: object

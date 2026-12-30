@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -242,7 +244,7 @@ func (s *Server) botAct(ctx context.Context, r *http.Request, a teams.Activity) 
 		return login
 	}
 
-	status, answer, err := s.callProduct(ctx, product.URL, act, token)
+	status, answer, err := s.callProduct(ctx, product.URL, act, token, pressKey(e.ID, v.Action.Data.Action, a.From.ID))
 	switch {
 	case err != nil:
 		s.logRequest(ctx, slog.LevelError, "bot card action failed", r, "event", e.ID, "path", act.Path, "error", err)
@@ -264,9 +266,17 @@ func (s *Server) botAct(ctx context.Context, r *http.Request, a teams.Activity) 
 	}
 }
 
-// callProduct makes an action's call on the producer's API as the person, and
-// returns its status and, on a refusal, its error message.
-func (s *Server) callProduct(ctx context.Context, base string, act notice.Action, token string) (int, string, error) {
+// pressKey names one person's press of one button, so a press sent twice
+// changes the product once.
+func pressKey(event int64, action int, person string) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d:%d:%s", event, action, person))
+	return "dispatch-" + hex.EncodeToString(sum[:])
+}
+
+// callProduct makes an action's call on the producer's API as the person, with
+// the press's key as its Idempotency-Key, and returns its status and, on a
+// refusal, its error message.
+func (s *Server) callProduct(ctx context.Context, base string, act notice.Action, token, key string) (int, string, error) {
 	body := []byte(act.Body)
 	if len(body) == 0 {
 		body = []byte("{}")
@@ -277,6 +287,7 @@ func (s *Server) callProduct(ctx context.Context, base string, act notice.Action
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", key)
 	res, err := s.product.Do(req)
 	if err != nil {
 		return 0, "", err
