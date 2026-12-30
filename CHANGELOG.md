@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.9.2](https://github.com/orchard-suite/dispatch/compare/v2.9.1...v2.9.2) (2026-12-30)
+
+### Bug Fixes
+
+* **dispatch:** keep icons clear in dark outlook ([a488049](https://github.com/orchard-suite/dispatch/commit/a48804937971e9aa3202e0640e2c67d2f85ed40b))
+
 ## [2.9.1](https://github.com/orchard-suite/dispatch/compare/v2.9.0...v2.9.1) (2026-12-30)
 
 ### Bug Fixes
