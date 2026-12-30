@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.9.3](https://github.com/orchard-suite/dispatch/compare/v2.9.2...v2.9.3) (2026-12-30)
+
+### Bug Fixes
+
+* **dispatch:** let a letter use the wide window ([e181af9](https://github.com/orchard-suite/dispatch/commit/e181af9672be426e0f12a656d63f9b9afcdf5cb0))
+
 ## [2.9.2](https://github.com/orchard-suite/dispatch/compare/v2.9.1...v2.9.2) (2026-12-30)
 
 ### Bug Fixes
