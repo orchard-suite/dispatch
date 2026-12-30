@@ -123,11 +123,11 @@ func (b *Bot) Channels(ctx context.Context, serviceURL, teamID string) ([]TeamCh
 
 func service(serviceURL string) string { return strings.TrimRight(serviceURL, "/") }
 
-// UserToken is the person's token for the connection the token store holds,
-// redeeming the sign-in code when there is one. Empty means the person has
-// not signed in.
-func (b *Bot) UserToken(ctx context.Context, a Activity, code string) (string, error) {
-	q := url.Values{"userId": {a.From.ID}, "connectionName": {b.cfg.Connection}, "channelId": {a.ChannelID}}
+// UserToken is the person's token the token store holds for a connection,
+// one of the Azure Bot's OAuth connections, redeeming the sign-in code when
+// there is one. Empty means the person has not signed in.
+func (b *Bot) UserToken(ctx context.Context, a Activity, connection, code string) (string, error) {
+	q := url.Values{"userId": {a.From.ID}, "connectionName": {connection}, "channelId": {a.ChannelID}}
 	if code != "" {
 		q.Set("code", code)
 	}
@@ -144,8 +144,8 @@ func (b *Bot) UserToken(ctx context.Context, a Activity, code string) (string, e
 // Exchange trades the token Teams signed the person in to the bot with for
 // their token for the connection. Empty means it could not be traded, and
 // the person signs in with the button instead.
-func (b *Bot) Exchange(ctx context.Context, a Activity, ssoToken string) (string, error) {
-	q := url.Values{"userId": {a.From.ID}, "connectionName": {b.cfg.Connection}, "channelId": {a.ChannelID}}
+func (b *Bot) Exchange(ctx context.Context, a Activity, connection, ssoToken string) (string, error) {
+	q := url.Values{"userId": {a.From.ID}, "connectionName": {connection}, "channelId": {a.ChannelID}}
 	var got struct {
 		Token string `json:"token"`
 	}
@@ -157,11 +157,11 @@ func (b *Bot) Exchange(ctx context.Context, a Activity, ssoToken string) (string
 }
 
 // LoginRequest is the answer to a card action that asks the person to sign
-// in: Teams shows a sign-in button on the card, or signs them in silently,
-// and sends the action again.
-func (b *Bot) LoginRequest(ctx context.Context, a Activity, text string) (map[string]any, error) {
+// in to a connection: Teams shows a sign-in button on the card, or signs them
+// in silently, and sends the action again.
+func (b *Bot) LoginRequest(ctx context.Context, a Activity, connection, text string) (map[string]any, error) {
 	state, err := json.Marshal(map[string]any{
-		"ConnectionName": b.cfg.Connection,
+		"ConnectionName": connection,
 		"MsAppId":        b.cfg.AppID,
 		"Conversation": map[string]any{
 			"activityId": a.ID, "bot": a.Recipient, "channelId": a.ChannelID,
@@ -184,7 +184,7 @@ func (b *Bot) LoginRequest(ctx context.Context, a Activity, text string) (map[st
 	}
 	value := map[string]any{
 		"text":           text,
-		"connectionName": b.cfg.Connection,
+		"connectionName": connection,
 		"buttons":        []map[string]string{{"type": "signin", "title": "Sign in", "text": "Sign in", "value": res.SignInLink}},
 	}
 	if len(res.TokenExchangeResource) > 0 && string(res.TokenExchangeResource) != "null" {

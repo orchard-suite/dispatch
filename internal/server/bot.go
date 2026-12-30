@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	neturl "net/url"
 	"strings"
 	"time"
 
@@ -19,19 +20,84 @@ import (
 	"github.com/orchard-suite/dispatch/internal/teams"
 )
 
-// BotConfig is the Teams bot and the product its buttons act on.
+// BotConfig is the Teams bot and the products its buttons act on.
 type BotConfig struct {
 	Bot *teams.Bot
-	// ActsFor is the producer whose events' actions the bot offers: the name
-	// of its token. Actions in any other producer's events are not shown.
-	ActsFor string
-	// ProductURL is that producer's API, which a click calls as the person.
-	ProductURL string
+	// Products are the producers whose events' actions the bot offers.
+	// Actions in any other producer's events are not shown.
+	Products []BotProduct
+}
+
+// BotProduct is one product the bot's buttons act on.
+type BotProduct struct {
+	// Producer is the name of the product's token here.
+	Producer string
+	// URL is the product's API, which a click calls as the person.
+	URL string
+	// Connection is the OAuth connection on the Azure Bot that gives a
+	// person's token for the product.
+	Connection string
+}
+
+// product is the product that sends as the producer, when the bot acts for
+// it.
+func (c *BotConfig) product(producer string) (BotProduct, bool) {
+	for _, p := range c.Products {
+		if p.Producer == producer {
+			return p, true
+		}
+	}
+	return BotProduct{}, false
+}
+
+// offered is the event with only the actions the bot may take: none for a
+// producer it does not act for.
+func (c *BotConfig) offered(e notice.Event) notice.Event {
+	if _, ok := c.product(e.Producer); !ok {
+		e.Actions = nil
+	}
+	return e
+}
+
+// BotProducts reads the products the bot acts for: producers separated by
+// commas, each bare, or "<producer>=<url>", or
+// "<producer>=<url>|<connection>". A bare one has the URL and connection
+// given; one with its own URL has the connection of its own name unless it
+// names another.
+func BotProducts(list, url, connection string) ([]BotProduct, error) {
+	var out []BotProduct
+	seen := map[string]bool{}
+	for entry := range strings.SplitSeq(list, ",") {
+		if entry = strings.TrimSpace(entry); entry == "" {
+			continue
+		}
+		name, rest, own := strings.Cut(entry, "=")
+		p := BotProduct{Producer: strings.TrimSpace(name), URL: url, Connection: connection}
+		if own {
+			at, conn, named := strings.Cut(rest, "|")
+			p.URL, p.Connection = strings.TrimSpace(at), p.Producer
+			if named {
+				p.Connection = strings.TrimSpace(conn)
+			}
+			if u, err := neturl.Parse(p.URL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+				return nil, fmt.Errorf("%s: %q is no absolute http or https URL", p.Producer, p.URL)
+			}
+		}
+		switch {
+		case p.Producer == "" || p.Connection == "":
+			return nil, fmt.Errorf("%q names no producer or no connection", entry)
+		case seen[p.Producer]:
+			return nil, fmt.Errorf("%s is listed twice", p.Producer)
+		}
+		seen[p.Producer] = true
+		p.URL = strings.TrimRight(p.URL, "/")
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // UseBot turns on the bot's endpoint and its channels.
 func (s *Server) UseBot(cfg BotConfig) {
-	cfg.ProductURL = strings.TrimRight(cfg.ProductURL, "/")
 	s.bot = &cfg
 	s.product = telemetry.Client(15 * time.Second)
 }
@@ -149,7 +215,8 @@ func (s *Server) botAct(ctx context.Context, r *http.Request, a teams.Activity) 
 		return say("I don't know that button.")
 	}
 	e, err := s.store.Event(ctx, v.Action.Data.Event)
-	if err != nil || v.Action.Data.Action < 0 || v.Action.Data.Action >= len(e.Actions) || e.Producer != s.bot.ActsFor || s.bot.ProductURL == "" {
+	product, ours := s.bot.product(e.Producer)
+	if err != nil || v.Action.Data.Action < 0 || v.Action.Data.Action >= len(e.Actions) || !ours || product.URL == "" {
 		s.logRequest(ctx, slog.LevelWarn, "bot card action refused: no such action", r, "event", v.Action.Data.Event, "action", v.Action.Data.Action)
 		return say("That button no longer does anything.")
 	}
@@ -157,16 +224,16 @@ func (s *Server) botAct(ctx context.Context, r *http.Request, a teams.Activity) 
 
 	token := ""
 	if v.Authentication != nil && v.Authentication.Token != "" {
-		token, err = s.bot.Bot.Exchange(ctx, a, v.Authentication.Token)
+		token, err = s.bot.Bot.Exchange(ctx, a, product.Connection, v.Authentication.Token)
 	} else {
-		token, err = s.bot.Bot.UserToken(ctx, a, v.State)
+		token, err = s.bot.Bot.UserToken(ctx, a, product.Connection, v.State)
 	}
 	if err != nil {
 		s.logRequest(ctx, slog.LevelError, "bot sign-in failed", r, "event", e.ID, "error", err)
 		return say("I couldn't sign you in just now. Try again in a minute.")
 	}
 	if token == "" {
-		login, err := s.bot.Bot.LoginRequest(ctx, a, "Sign in to "+act.Title+" as yourself")
+		login, err := s.bot.Bot.LoginRequest(ctx, a, product.Connection, "Sign in to "+act.Title+" as yourself")
 		if err != nil {
 			s.logRequest(ctx, slog.LevelError, "bot sign-in link not made", r, "event", e.ID, "error", err)
 			return say("I couldn't start your sign-in just now. Try again in a minute.")
@@ -175,7 +242,7 @@ func (s *Server) botAct(ctx context.Context, r *http.Request, a teams.Activity) 
 		return login
 	}
 
-	status, answer, err := s.callProduct(ctx, act.Path, token)
+	status, answer, err := s.callProduct(ctx, product.URL, act, token)
 	switch {
 	case err != nil:
 		s.logRequest(ctx, slog.LevelError, "bot card action failed", r, "event", e.ID, "path", act.Path, "error", err)
@@ -197,10 +264,14 @@ func (s *Server) botAct(ctx context.Context, r *http.Request, a teams.Activity) 
 	}
 }
 
-// callProduct posts to the producer's API as the person, and returns its
-// status and, on a refusal, its error message.
-func (s *Server) callProduct(ctx context.Context, path, token string) (int, string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.bot.ProductURL+path, bytes.NewReader([]byte("{}")))
+// callProduct makes an action's call on the producer's API as the person, and
+// returns its status and, on a refusal, its error message.
+func (s *Server) callProduct(ctx context.Context, base string, act notice.Action, token string) (int, string, error) {
+	body := []byte(act.Body)
+	if len(body) == 0 {
+		body = []byte("{}")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+act.Path, bytes.NewReader(body))
 	if err != nil {
 		return 0, "", err
 	}
@@ -242,10 +313,7 @@ func (b *botSender) Send(ctx context.Context, target string, e notice.Event) (in
 	if err != nil {
 		return 0, errors.New("the bot is no longer in that channel's team")
 	}
-	if e.Producer != b.bot.ActsFor {
-		e.Actions = nil
-	}
-	return b.bot.Bot.PostToChannel(ctx, team.ServiceURL, team.TenantID, channelID, notice.BotCard(e, "", b.store.Location(ctx)))
+	return b.bot.Bot.PostToChannel(ctx, team.ServiceURL, team.TenantID, channelID, notice.BotCard(b.bot.offered(e), "", b.store.Location(ctx)))
 }
 
 // botChannel is one channel of a team the bot is in, as the page offers it.
@@ -315,8 +383,5 @@ func (b *botSender) SendPerson(ctx context.Context, out notice.Outgoing) (int, e
 			return 0, err
 		}
 	}
-	if e.Producer != b.bot.ActsFor {
-		e.Actions = nil
-	}
-	return b.bot.Bot.PostToPerson(ctx, teamsIn[0].ServiceURL, teamsIn[0].TenantID, id, notice.BotCard(e, "", out.Zone))
+	return b.bot.Bot.PostToPerson(ctx, teamsIn[0].ServiceURL, teamsIn[0].TenantID, id, notice.BotCard(b.bot.offered(e), "", out.Zone))
 }

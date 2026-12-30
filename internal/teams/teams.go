@@ -34,9 +34,6 @@ type Config struct {
 	TenantID string
 	// TokenFile is the projected workload token the bot signs in with.
 	TokenFile string
-	// Connection is the OAuth connection on the Azure Bot that gives a
-	// person's token for the product the bot acts on.
-	Connection string
 
 	// The service addresses; empty means Microsoft's public cloud. Tests
 	// point them at their own servers.

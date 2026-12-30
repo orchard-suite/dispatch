@@ -1160,11 +1160,11 @@ components:
           items: {type: object, required: [title, url], properties: {title: {type: string}, url: {type: string, format: uri}}}
         actions:
           type: array
-          maxItems: 3
+          maxItems: 5
           description: >-
             Calls on the producer's own API that the Teams bot shows as buttons.
             Whoever clicks one signs in and the bot makes the call as them, so the
-            producer decides whether they may. Only the producer the bot acts for
+            producer decides whether they may. Only a producer the bot acts for
             gets its actions shown; a webhook channel never shows them.
           items:
             type: object
@@ -1172,6 +1172,7 @@ components:
             properties:
               title: {type: string, maxLength: 40}
               path: {type: string, description: "A path on the producer's API, such as /v1/action-runs/6f1c2a/approve."}
+              body: {type: object, description: "The JSON the call sends, at most 2048 bytes, such as the answer a choice gives. An empty object when left out."}
               style: {type: string, enum: [positive, destructive]}
               done: {type: string, maxLength: 40, description: "The past tense the card shows after, such as approved."}
         labels: {type: object, additionalProperties: {type: string}, description: Matched by a subscription's label globs.}

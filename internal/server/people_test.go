@@ -156,7 +156,7 @@ func TestTheBotFindsAPersonAndChatsWithThem(t *testing.T) {
 	h := newHarness(t)
 	svc := teamstest.New(t)
 	svc.Roster = []teams.Member{{ID: "29:lead", AadObjectID: "aad-lead", UserPrincipalName: "Lead@example.com"}}
-	h.srv.UseBot(BotConfig{Bot: svc.Bot(t), ActsFor: "orrery"})
+	h.srv.UseBot(BotConfig{Bot: svc.Bot(t)})
 	sender := h.srv.BotSender()
 	ctx := context.Background()
 	if _, err := sender.SendPerson(ctx, notice.Outgoing{Person: notice.Person{Email: "lead@example.com"}, Event: notice.Event{Title: "x"}, Ack: ""}); !errors.Is(err, notice.ErrUnreachable) {

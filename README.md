@@ -392,8 +392,10 @@ A product sends what happened as an **event** (`POST /v1/events`); a
   clicks one signs in as themselves (silently, through Teams, after the
   first time) and the bot calls the producer's API with that person's own
   token, so the producer decides whether they may. The card then says who
-  did what; a refusal shows only to the person who clicked. Only the
-  producer named by `BOT_ACTS_FOR` gets buttons; a `teams` webhook card
+  did what; a refusal shows only to the person who clicked. An action may
+  carry a `body`, the JSON the call sends, so a question's choices are
+  buttons that answer it. Only the producers `BOT_ACTS_FOR` lists get
+  buttons; a `teams` webhook card
   never has them.
 - The desk's own incidents are events too: `incident.opened`,
   `incident.state_changed`, `incident.cleared`, and `incident.escalated`,
@@ -997,8 +999,8 @@ metrics; the rest are the desk's own, in `internal/metrics`:
 | `ORRERY_URL`, `ORRERY_TOKEN`, `ORRERY_PUSH_TOKEN` | The hub's ingest base URL, a read token, a source token. Without a read token the source token reads too. The source token pushes incidents, so its source needs the `it_incident` blueprint. |
 | `BOT_APP_ID` | The Teams bot's single-tenant Entra app. Turns the bot on: `POST /api/messages` on the API port and `bot` channels. Off when empty. |
 | `BOT_TENANT_ID`, `BOT_TOKEN_FILE` | The bot's tenant and the federated workload token it signs in with. Default `AZURE_TENANT_ID` and `AZURE_FEDERATED_TOKEN_FILE`. |
-| `BOT_CONNECTION` | The Azure Bot's OAuth connection that gives a person's token for the product. Default `orrery`. |
-| `BOT_ACTS_FOR` | The producer whose events' actions the bot shows; a click calls `ORRERY_URL` as the person. Default `orrery`. |
+| `BOT_ACTS_FOR` | The producers whose events' actions the bot shows, separated by commas; a click calls the producer's API as the person. An entry is a bare `<producer>`, which is called at `ORRERY_URL` with a token from `BOT_CONNECTION`; `<producer>=<url>`, called at its own URL with a token from the Azure Bot's OAuth connection of its own name; or `<producer>=<url>\|<connection>`, which names the connection. So `orrery,vantage=https://vantage.example.com` shows both products' buttons. A producer listed twice, or a URL that is not absolute, stops the desk at start. Default `orrery`. |
+| `BOT_CONNECTION` | The Azure Bot's OAuth connection that gives a person's token for a bare producer in `BOT_ACTS_FOR`. Default `orrery`. |
 | `MAIL_FROM` | The mailbox email comes from. Required with either transport. |
 | `MAIL_GRAPH_APP_ID` | Sends email through Microsoft Graph as this Entra app, signed in with the federated workload token. It needs Exchange's `Application Mail.Send` role on `MAIL_FROM`. |
 | `MAIL_GRAPH_TENANT_ID`, `MAIL_GRAPH_TOKEN_FILE` | Where the mail app signs in and its token file. Default `AZURE_TENANT_ID` and `AZURE_FEDERATED_TOKEN_FILE`. |

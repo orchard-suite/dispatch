@@ -14,6 +14,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,8 @@ const (
 	AppID    = "bot-app"
 	TenantID = "tenant-1"
 	// Code is the sign-in code the token store redeems; SSO is the Teams
-	// token it exchanges. Either gives PersonToken.
+	// token it exchanges. Either gives PersonToken for the connection asked
+	// for, "orrery" in most tests, and another connection's name follows it.
 	Code        = "good-code"
 	SSO         = "sso-token"
 	PersonToken = "person-token"
@@ -43,7 +45,8 @@ type Service struct {
 	mu      sync.Mutex
 	Posts   []map[string]any
 	Replies []map[string]any
-	// SignedIn holds the users the token store already has a token for.
+	// SignedIn holds the users the token store already has a token for, each
+	// as the user's id, a space, and the connection.
 	SignedIn map[string]bool
 	// Roster is every team's members.
 	Roster []teams.Member
@@ -69,7 +72,7 @@ func (s *Service) Bot(t *testing.T) *teams.Bot {
 	if err := os.WriteFile(file, []byte("workload-token\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	b, err := teams.New(teams.Config{AppID: AppID, TenantID: TenantID, TokenFile: file, Connection: "orrery",
+	b, err := teams.New(teams.Config{AppID: AppID, TenantID: TenantID, TokenFile: file,
 		OpenIDURL: s.URL + "/openid", LoginURL: s.URL, TokenStore: s.URL})
 	if err != nil {
 		t.Fatal(err)
@@ -96,6 +99,16 @@ func enc(v any) string {
 	raw, _ := json.Marshal(v)
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
+
+// Token is the person's token for one connection.
+func Token(connection string) string {
+	if connection == "orrery" {
+		return PersonToken
+	}
+	return PersonToken + "-" + connection
+}
+
+func signedIn(q url.Values) string { return q.Get("userId") + " " + q.Get("connectionName") }
 
 func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	reply := func(status int, v any) {
@@ -143,17 +156,17 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v3/teams/"):
 		reply(200, map[string]any{"conversations": []map[string]any{{"id": "19:general", "name": nil}, {"id": "19:approvals", "name": "Approvals"}}})
 	case r.URL.Path == "/api/usertoken/GetToken":
-		if q.Get("code") == Code || s.SignedIn[q.Get("userId")] {
-			s.SignedIn[q.Get("userId")] = true
-			reply(200, map[string]string{"token": PersonToken})
+		if q.Get("code") == Code || s.SignedIn[signedIn(q)] {
+			s.SignedIn[signedIn(q)] = true
+			reply(200, map[string]string{"token": Token(q.Get("connectionName"))})
 			return
 		}
 		reply(404, map[string]string{"error": "no token"})
 	case r.URL.Path == "/api/usertoken/exchange":
 		if body["token"] == SSO {
 			// The token store keeps what it exchanged, as the real one does.
-			s.SignedIn[q.Get("userId")] = true
-			reply(200, map[string]string{"token": PersonToken})
+			s.SignedIn[signedIn(q)] = true
+			reply(200, map[string]string{"token": Token(q.Get("connectionName"))})
 			return
 		}
 		reply(412, map[string]string{"error": "cannot exchange"})

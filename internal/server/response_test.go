@@ -65,7 +65,7 @@ func TestTheInsideStatusPageShowsEveryOpenIncident(t *testing.T) {
 func TestTeamsRoomsOpenAChannelThroughGraph(t *testing.T) {
 	h := newHarness(t)
 	svc := teamstest.New(t)
-	h.srv.UseBot(BotConfig{Bot: svc.Bot(t), ActsFor: "orrery"})
+	h.srv.UseBot(BotConfig{Bot: svc.Bot(t)})
 	if err := h.desk.Store.SaveBotTeam(context.Background(), storeTeam(svc.URL)); err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@
 package notice
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -47,14 +48,23 @@ type Link struct {
 
 // Action is a call on the producer's own API that a channel able to act,
 // the Teams bot, offers as a button. Whoever clicks it signs in and makes
-// the call as themselves; the producer decides whether they may. Done is
-// the past tense the card shows after, such as "approved".
+// the call as themselves; the producer decides whether they may. Body is the
+// JSON object the call sends, such as the answer a choice gives; an empty
+// object when left out. Done is the past tense the card shows after, such as
+// "approved".
 type Action struct {
-	Title string `json:"title"`
-	Path  string `json:"path"`
-	Style string `json:"style,omitempty"`
-	Done  string `json:"done"`
+	Title string          `json:"title"`
+	Path  string          `json:"path"`
+	Body  json.RawMessage `json:"body,omitempty"`
+	Style string          `json:"style,omitempty"`
+	Done  string          `json:"done"`
 }
+
+// What an event's actions may hold.
+const (
+	MaxActions    = 5
+	MaxActionBody = 2 << 10
+)
 
 // Event is one thing a product says happened. Producer is the name of the
 // token that sent it, never the body's word. Key is the producer's own id
@@ -155,8 +165,8 @@ func (e Event) Validate() error {
 		return bad("at most 20 facts")
 	case len(e.Links) > 5:
 		return bad("at most 5 links")
-	case len(e.Actions) > 3:
-		return bad("at most 3 actions")
+	case len(e.Actions) > MaxActions:
+		return bad("at most %d actions", MaxActions)
 	case len(e.Labels) > MaxLabels:
 		return bad("at most %d labels", MaxLabels)
 	case e.Entity != nil && (e.Entity.Blueprint == "" || e.Entity.Key == ""):
@@ -207,8 +217,17 @@ func (e Event) Validate() error {
 		if a.Style != "" && a.Style != "positive" && a.Style != "destructive" {
 			return bad("an action's style is positive or destructive")
 		}
+		if len(a.Body) > MaxActionBody || (len(a.Body) > 0 && !isObject(a.Body)) {
+			return bad("an action's body is a JSON object of at most %d bytes", MaxActionBody)
+		}
 	}
 	return nil
+}
+
+// isObject says whether raw is one JSON object.
+func isObject(raw json.RawMessage) bool {
+	var o map[string]json.RawMessage
+	return json.Unmarshal(raw, &o) == nil && o != nil
 }
 
 // checkPictures checks the pictures one letter shows, and says how many
