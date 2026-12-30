@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.11.0](https://github.com/orchard-suite/dispatch/compare/v2.10.1...v2.11.0) (2026-12-30)
+
+### Features
+
+* **dispatch:** carry answers and mail to products ([f11218d](https://github.com/orchard-suite/dispatch/commit/f11218d650930bb6c05aa9a96b5ba86e40a9ed95))
+
 ## [2.10.1](https://github.com/orchard-suite/dispatch/compare/v2.10.0...v2.10.1) (2026-12-30)
 
 ### Bug Fixes
