@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.9.1](https://github.com/orchard-suite/dispatch/compare/v2.9.0...v2.9.1) (2026-12-30)
+
+### Bug Fixes
+
+* **dispatch:** show dark icons in outlook web ([da04720](https://github.com/orchard-suite/dispatch/commit/da04720eadddd1feb50687568f61b206ed4c4d63))
+
 ## [2.9.0](https://github.com/orchard-suite/dispatch/compare/v2.8.0...v2.9.0) (2026-12-29)
 
 ### Features
