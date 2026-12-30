@@ -28,28 +28,58 @@ func teamsMessage(e Event, loc *time.Location) map[string]any {
 		"attachments": []map[string]any{{
 			"contentType": "application/vnd.microsoft.card.adaptive",
 			"contentUrl":  nil,
-			"content":     card(e, nil, "", loc),
+			"content":     card(unanswerable(e), nil, "", loc),
 		}},
 	}
+}
+
+// unanswerable is the event for a card that cannot send an answer back.
+func unanswerable(e Event) Event {
+	e.Answers = false
+	return e
 }
 
 // ActVerb is the Action.Execute verb a bot card's buttons send; their data
 // names the event and the action's place in it.
 const ActVerb = "act"
 
+// ReplyVerb is the Action.Execute verb of a bot card's Reply button; its
+// data names the event, and Teams adds what was typed under ReplyInput.
+const (
+	ReplyVerb  = "reply"
+	ReplyInput = "reply"
+)
+
+// MaxChatAnswer is the most characters an answer typed in a chat holds,
+// which is what Discord's box takes.
+const MaxChatAnswer = 4000
+
 // ActData is the data a bot card's button sends back.
 type ActData struct {
-	Event  int64 `json:"event"`
-	Action int   `json:"action"`
+	Event  int64  `json:"event"`
+	Action int    `json:"action"`
+	Reply  string `json:"reply,omitempty"`
 }
 
 // BotCard is the card the bot posts: the event, its actions as buttons that
 // call back to the bot, and its links. After someone acted, note says what
-// they did and the buttons are gone.
+// they did and the buttons are gone. An event that can be answered has a box
+// to type in, until someone acted.
 func BotCard(e Event, note string, loc *time.Location) map[string]any {
 	if note != "" {
+		e.Answers = false
 		return card(e, nil, note, loc)
 	}
+	return card(e, cardButtons(e), "", loc)
+}
+
+// AnsweredCard is the bot's card after someone typed an answer: note says
+// what came of it, the box is empty, and every button is still there.
+func AnsweredCard(e Event, note string, loc *time.Location) map[string]any {
+	return card(e, cardButtons(e), note, loc)
+}
+
+func cardButtons(e Event) []map[string]any {
 	buttons := make([]map[string]any, 0, len(e.Actions))
 	for i, a := range e.Actions {
 		b := map[string]any{"type": "Action.Execute", "title": a.Title, "verb": ActVerb, "data": ActData{Event: e.ID, Action: i}}
@@ -58,7 +88,10 @@ func BotCard(e Event, note string, loc *time.Location) map[string]any {
 		}
 		buttons = append(buttons, b)
 	}
-	return card(e, buttons, "", loc)
+	if e.Answers {
+		buttons = append(buttons, map[string]any{"type": "Action.Execute", "title": "Reply", "verb": ReplyVerb, "data": map[string]any{"event": e.ID}})
+	}
+	return buttons
 }
 
 // cardBytes is the most a card's JSON holds: Teams refuses a message past
@@ -116,6 +149,9 @@ func cardOf(e Event, buttons []map[string]any, note string, loc *time.Location, 
 	}
 	if !e.laid() {
 		body = append(body, map[string]any{"type": "TextBlock", "text": "From " + e.Producer + " · " + Moment(e.At, loc), "isSubtle": true, "size": "Small", "wrap": true})
+	}
+	if e.Answers {
+		body = append(body, map[string]any{"type": "Input.Text", "id": ReplyInput, "isMultiline": true, "maxLength": MaxChatAnswer, "placeholder": "Write an answer to " + Called(e.Producer), "spacing": "Medium"})
 	}
 	c := map[string]any{
 		"$schema": "http://adaptivecards.io/schemas/adaptive-card.json",

@@ -116,7 +116,7 @@ func TestNoiseCountsFiringsPagesAndActions(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	for i := 0; i < 3; i++ {
-		st.InsertEvent(ctx, notice.Event{Producer: "alertmanager", Kind: "alert.firing", Key: fmt.Sprint("w", i), Title: "x", Labels: map[string]string{"alertname": "DiskSlow"}}, now)
+		st.InsertEvent(ctx, notice.Event{Producer: "alertmanager", Kind: "alert.firing", Key: fmt.Sprint("w", i), Title: "x", Labels: map[string]string{"alertname": "DiskSlow"}}, "", now)
 	}
 	noise, err := st.NoiseSince(ctx, now.Add(-time.Hour))
 	if err != nil || len(noise) != 1 || noise[0] != (Noise{Alert: "DiskSlow", Fired: 3}) {

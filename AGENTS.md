@@ -130,6 +130,19 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   federated workload token (never a client secret), or SMTP from
   `MAIL_SMTP_URL`. Exactly one is set. A sender answers an HTTP-like
   status so `notice.Retry` and `notice.Permanent` hold for both.
+- `internal/mail`'s other half is `Inbox`: `imap.go` and `graphinbox.go`
+  read a mailbox from a cursor, headers first, and mark nothing.
+  `vouch.go` says whether the mailbox's own server vouched for a sender,
+  `read.go` and `html.go` take the new words and the files out of a
+  message, and `Machine` knows mail no person sent. `mailtest` stands in
+  for an IMAP server in tests.
+- `internal/answers` carries answers back to the product that asked: a
+  reply by mail or chat with the event's reply token, and mail to an
+  address a product registered. `door.go` is the products' doors
+  (`ANSWERS_TO`) and the CloudEvent each answer is sent as; its shape is a
+  contract, kept under `webhooks` in `openapi.yaml`. `answerstest` stands
+  in for a product and Entra. `internal/server/answers.go` is the two
+  routes, and `internal/store/answers.go` the rows.
 - `internal/notice/address.go` is the directory model: targets, people
   and their own addresses (SMS number, Discord account), groups, chains
   and their steps, pages, and messages. `reach.go` is weights, threads and
@@ -256,6 +269,19 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   (`Person.KeepConsent`); only the person gives it, never an admin.
 - Graph mail and SMS sign in with the workload token only. Never add a
   client secret or access key path.
+- An answer is matched to its notice only by the signed code in its reply
+  address or Message-ID, never by its subject or sender.
+- An answer carries no authority. dispatch says who sent it and whether the
+  mail service vouched for them, and never reads what it means or acts on
+  it.
+- Never write to a sender the mail service did not vouch for, and never
+  answer mail a machine sent. Every letter dispatch sends is marked as a
+  machine's, on both senders.
+- An event's reply token is its producer's secret: sealed in its own table,
+  never in the event, a log, an answer from the API, or a channel's post.
+- Mail that is neither a reply nor to a registered address is a person's
+  own: never read past its headers, keep it, or log it.
+- `MAIL_INBOX` holds a password: never log it or put it in an error.
 - A Discord press is trusted only with Discord's signature over it, and
   acts only as the person whose Discord account is on their Me page.
 - Acknowledging a page is a change on the session port: `Origin` checked,

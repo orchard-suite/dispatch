@@ -17,6 +17,10 @@ type Letter struct {
 	HTML     string
 	Text     string
 	Pictures []Picture
+	// ReplyTo is where a reply goes, and ID the letter's own Message-ID
+	// without its brackets, which a reply names. Empty is the sender's own.
+	ReplyTo string
+	ID      string
 }
 
 // look is one part of a letter as it is styled: in every client inline, and
@@ -138,7 +142,7 @@ var letterHTML = template.Must(template.New("letter").Funcs(template.FuncMap{
 {{if .Rows}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {{wear "list"}}>{{range $i, $r := .Rows}}{{$edge := "next"}}{{if not $i}}{{$edge = "first"}}{{end}}<tr><td width="36" valign="top" {{wear $edge}}><table role="presentation" cellpadding="0" cellspacing="0" style="margin:11px 0 11px 14px;border-collapse:separate"><tr><td align="center" width="21" height="21" {{wear "sign" (hue .Act) (print "s-" (hue .Act))}}>{{sign .Act}}</td></tr></table></td><td valign="top" {{wear $edge "row"}}><div style="padding:11px 14px 11px 12px">{{template "spans" .Line}}{{with .Under}}<div {{wear "under"}}>{{.}}</div>{{end}}</div></td></tr>{{end}}</table>{{end}}{{if .More}}<p {{wear "meta"}}>And {{.More}} more.</p>{{end}}{{end}}{{end}}
 {{if .Facts}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {{wear "facts"}}>{{range .Facts}}<tr><td width="120" valign="top" {{wear "under" "fact"}}>{{.Name}}</td><td valign="top" {{wear "written" "fact"}}>{{template "text" .Value}}</td></tr>{{end}}</table>{{end}}
 </td></tr></table>
-<p align="center" {{wear "foot"}}>From {{.From}} through Dispatch, {{.When}}</p>
+<p align="center" {{wear "foot"}}>From {{.From}} through Dispatch, {{.When}}{{if .Answers}}<br>Reply to this mail to answer {{.From}}.{{end}}</p>
 </td></tr></table>
 </body></html>`))
 
@@ -182,13 +186,10 @@ func Mail(e Event, ack string, loc *time.Location) Letter {
 		}
 		button, links = &first, links[1:]
 	}
-	from := e.Producer
-	if from != "" {
-		from = strings.ToUpper(from[:1]) + from[1:]
-	}
+	from := Called(e.Producer)
 	var buf bytes.Buffer
 	_ = letterHTML.Execute(&buf, map[string]any{"CSS": darkCSS, "From": from, "Place": b.Place, "Over": over, "Headline": e.headline(), "By": by, "Due": due,
-		"Text": text, "Button": button, "Links": links, "Blocks": b.Blocks, "Facts": facts, "When": when})
+		"Text": text, "Button": button, "Links": links, "Blocks": b.Blocks, "Facts": facts, "When": when, "Answers": e.Answers})
 
 	var t strings.Builder
 	t.WriteString(e.Title + "\n\n")
@@ -217,6 +218,9 @@ func Mail(e Event, ack string, loc *time.Location) Letter {
 		t.WriteString(l.Title + ": " + l.URL + "\n")
 	}
 	t.WriteString("\nFrom " + from + " through Dispatch, " + when + "\n")
+	if e.Answers {
+		t.WriteString("Reply to this mail to answer " + from + ".\n")
+	}
 
 	subject := e.Title
 	switch e.Severity {

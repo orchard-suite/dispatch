@@ -21,6 +21,7 @@ import (
 	"github.com/orchard-suite/platformkit/v3/telemetry"
 
 	"github.com/orchard-suite/dispatch/internal/annals"
+	"github.com/orchard-suite/dispatch/internal/answers"
 	"github.com/orchard-suite/dispatch/internal/assist"
 	"github.com/orchard-suite/dispatch/internal/azuremonitor"
 	"github.com/orchard-suite/dispatch/internal/desk"
@@ -108,7 +109,8 @@ func run(log *slog.Logger) error {
 	box.UseCounters(m.Message, m.Page)
 	box.UseAnnals(decisions)
 	box.UseDesk(cfg.PublicURL)
-	mailer, err := mail.New(mail.FromEnv())
+	mailCfg := mail.FromEnv()
+	mailer, err := mail.New(mailCfg)
 	if err != nil {
 		return err
 	}
@@ -116,6 +118,32 @@ func run(log *slog.Logger) error {
 	if mailer != nil {
 		box.UseMail(mailer)
 		mailKind = mailer.Kind()
+	}
+	inbox, err := mail.NewInbox(mailCfg)
+	if err != nil {
+		return err
+	}
+	takers, err := answers.ParseDoors(os.Getenv("ANSWERS_TO"))
+	if err != nil {
+		return fmt.Errorf("ANSWERS_TO: %w", err)
+	}
+	var carrier *answers.Carrier
+	if len(takers) > 0 {
+		carrier, err = answers.New(answers.Config{Store: st, Seal: sealer, Doors: takers, Inbox: inbox, From: mailCfg.From,
+			App: answers.App{ID: env("ANSWERS_APP_ID", os.Getenv("AZURE_CLIENT_ID")), TenantID: env("ANSWERS_TENANT_ID", os.Getenv("AZURE_TENANT_ID")),
+				TokenFile: env("ANSWERS_TOKEN_FILE", os.Getenv("AZURE_FEDERATED_TOKEN_FILE")), LoginURL: os.Getenv("AZURE_AUTHORITY_HOST")},
+			Log: log, Annals: decisions, Count: m.Reply,
+			Tell: func(ctx context.Context, e notice.Event) error { _, err := box.Accept(ctx, e); return err }})
+		if err != nil {
+			return fmt.Errorf("ANSWERS_TO: %w", err)
+		}
+		answering := outbox.Answering{Takes: carrier.Takes}
+		if carrier.ReadsMail() {
+			answering.ReplyTo = carrier.ReplyTo
+		}
+		box.UseAnswers(answering)
+	} else if inbox != nil {
+		log.Warn("inbox not read", "reason", "MAIL_INBOX is set but ANSWERS_TO names no product to hand answers to")
 	}
 	var texts *sms.Client
 	if endpoint := os.Getenv("SMS_ENDPOINT"); endpoint != "" {
@@ -219,6 +247,9 @@ func run(log *slog.Logger) error {
 	if dbot != nil {
 		srv.UseDiscord(dbot)
 	}
+	if carrier != nil {
+		srv.UseAnswers(carrier)
+	}
 	azureMonitorOn := false
 	if appID := os.Getenv("AZURE_MONITOR_APP_ID"); appID != "" || strings.Contains(os.Getenv("AZURE_MONITOR_TENANT_ID"), "=") {
 		apps, err := azuremonitor.Tenants(env("AZURE_MONITOR_TENANT_ID", os.Getenv("AZURE_TENANT_ID")), appID)
@@ -264,6 +295,9 @@ func run(log *slog.Logger) error {
 	}
 	go box.Run(ctx)
 	go d.Watch(ctx)
+	if carrier != nil {
+		go carrier.Run(ctx)
+	}
 
 	listeners := []struct {
 		name, addr string
@@ -295,7 +329,7 @@ func run(log *slog.Logger) error {
 		}()
 	}
 	log.Info("dispatch started", "public_url", cfg.PublicURL, "status", os.Getenv("STATUS_ADDR") != "",
-		"shared_secret", cfg.AlertmanagerToken != "", "notify", hooks.Enabled(), "orrery_resolves", catalog.Resolves(), "orrery_pushes", catalog.Pushes(), "annals", decisions.Enabled(), "channels", sealer.Keeps(), "teams_bot", botOn, "mail", mailKind, "sms", texts != nil, "discord", dbot != nil, "azure_monitor", azureMonitorOn, "assistant", d.HasAssistant(), "watch_azure", watchSignIn != nil, "watch_cloudflare", os.Getenv("WATCH_CLOUDFLARE_TOKEN") != "", "gate_pack", os.Getenv("GATE_PACK") != "")
+		"shared_secret", cfg.AlertmanagerToken != "", "notify", hooks.Enabled(), "orrery_resolves", catalog.Resolves(), "orrery_pushes", catalog.Pushes(), "annals", decisions.Enabled(), "channels", sealer.Keeps(), "teams_bot", botOn, "mail", mailKind, "answers", len(takers), "inbox", carrier != nil && carrier.ReadsMail(), "sms", texts != nil, "discord", dbot != nil, "azure_monitor", azureMonitorOn, "assistant", d.HasAssistant(), "watch_azure", watchSignIn != nil, "watch_cloudflare", os.Getenv("WATCH_CLOUDFLARE_TOKEN") != "", "gate_pack", os.Getenv("GATE_PACK") != "")
 
 	select {
 	case <-ctx.Done():

@@ -25,6 +25,7 @@ import (
 	"github.com/orchard-suite/platformkit/v3/door"
 	"github.com/orchard-suite/platformkit/v3/faro"
 
+	"github.com/orchard-suite/dispatch/internal/answers"
 	"github.com/orchard-suite/dispatch/internal/azuremonitor"
 	"github.com/orchard-suite/dispatch/internal/desk"
 	"github.com/orchard-suite/dispatch/internal/discord"
@@ -75,6 +76,8 @@ type Server struct {
 	sms *sms.Client
 	// discord is the Discord bot, when one is set up.
 	discord *discord.Bot
+	// answers carries what people say back to the product that asked.
+	answers *answers.Carrier
 	// azureMonitor checks the Entra token of an action group's secure
 	// webhook, when the desk's app for it is set.
 	azureMonitor *azuremonitor.Door

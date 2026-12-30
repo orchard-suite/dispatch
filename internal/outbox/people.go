@@ -39,14 +39,25 @@ func (o *Outbox) UseMail(m mail.Sender) {
 		o.UseMedium(notice.Email, nil)
 		return
 	}
-	o.UseMedium(notice.Email, mailPerson{m})
+	o.UseMedium(notice.Email, mailPerson{o, m})
 }
 
 // mailPerson is email as a medium.
-type mailPerson struct{ m mail.Sender }
+type mailPerson struct {
+	o *Outbox
+	m mail.Sender
+}
 
+// SendPerson sends the event as a letter. One that can be answered carries
+// an address of its own to reply to, when the desk reads its mail.
 func (mp mailPerson) SendPerson(ctx context.Context, out notice.Outgoing) (int, error) {
-	return mp.m.Send(ctx, out.Person.Email, notice.Mail(out.Event, out.Ack, out.Zone))
+	replyTo := mp.o.answering.ReplyTo
+	out.Event.Answers = out.Event.Answers && replyTo != nil
+	l := notice.Mail(out.Event, out.Ack, out.Zone)
+	if out.Event.Answers {
+		l.ReplyTo, l.ID = replyTo(out.MessageID)
+	}
+	return mp.m.Send(ctx, out.Person.Email, l)
 }
 
 // UseTeams sends Teams chats to people through t.

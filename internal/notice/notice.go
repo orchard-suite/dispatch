@@ -102,8 +102,15 @@ type Event struct {
 	Move     Move     `json:"action,omitempty"`
 	DedupKey string   `json:"dedup_key,omitempty"`
 	// Thread is the thread the dedup key named, set by dispatch.
-	Thread int64     `json:"thread,omitempty"`
-	At     time.Time `json:"at"`
+	Thread int64 `json:"thread,omitempty"`
+	// Reply asks for the answers people give. It is the producer's secret:
+	// dispatch keeps it apart, sealed, and no stored event, channel, or
+	// answer of the API carries it.
+	Reply *Reply `json:"reply,omitempty"`
+	// Answers says the event can be answered, set by dispatch when it kept
+	// the event's reply token and knows where its producer takes answers.
+	Answers bool      `json:"answers,omitempty"`
+	At      time.Time `json:"at"`
 }
 
 // Picture is one picture a page shows: its content id, its type, and its
@@ -177,6 +184,8 @@ func (e Event) Validate() error {
 		return bad("dedup_key must be at most 255 characters")
 	case e.Move != "" && e.Move != Trigger && e.DedupKey == "":
 		return bad("acknowledge and resolve need the dedup_key of what they move")
+	case e.Reply != nil && (e.Reply.Token == "" || len(e.Reply.Token) > MaxReplyToken):
+		return bad("reply needs a token of 1 to %d characters", MaxReplyToken)
 	}
 	if _, err := checkPictures(e.Pictures); err != nil {
 		return err
@@ -259,10 +268,10 @@ func checkPictures(pictures []Picture) (int, error) {
 	return size, nil
 }
 
-// Bare is the event without what only a letter shows: its page and every
-// picture.
+// Bare is the event without what only a letter shows, its page and every
+// picture, and without its reply token.
 func (e Event) Bare() Event {
-	e.Page, e.Pictures = "", nil
+	e.Page, e.Pictures, e.Reply = "", nil, nil
 	if e.Brief != nil && e.Brief.Pictures != nil {
 		b := *e.Brief
 		b.Pictures = nil

@@ -159,6 +159,9 @@ func Message(e notice.Event, ack string, pageID int64) map[string]any {
 			map[string]any{"type": 2, "style": 2, "label": "Pass it on", "custom_id": fmt.Sprintf("esc:%d", pageID)},
 			map[string]any{"type": 2, "style": 5, "label": "Open the page", "url": ack})
 	}
+	if e.Answers {
+		buttons = append(buttons, map[string]any{"type": 2, "style": 1, "label": "Reply", "custom_id": fmt.Sprintf("%s:%d", ReplyID, e.ID)})
+	}
 	for _, l := range e.Links {
 		if len(buttons) >= 5 {
 			break
@@ -179,11 +182,22 @@ func clip(s string, n int) string {
 	return s[:n-1] + "…"
 }
 
-// Interaction is what Discord sends when someone presses a button.
+// ReplyID starts the custom id of a Reply button and of the box it opens;
+// the event's id follows it.
+const ReplyID = "ans"
+
+// Interaction is what Discord sends when someone presses a button or sends
+// what they typed in a box.
 type Interaction struct {
-	Type int `json:"type"`
+	ID   string `json:"id"`
+	Type int    `json:"type"`
 	Data struct {
-		CustomID string `json:"custom_id"`
+		CustomID   string `json:"custom_id"`
+		Components []struct {
+			Components []struct {
+				Value string `json:"value"`
+			} `json:"components"`
+		} `json:"components"`
 	} `json:"data"`
 	Member *struct {
 		User User `json:"user"`
@@ -200,8 +214,10 @@ type User struct {
 const (
 	Ping            = 1
 	Component       = 3
+	Submit          = 5
 	Pong            = 1
 	ChannelMessage  = 4
+	Modal           = 9
 	EphemeralFlag   = 64
 	MaxInteraction  = 1 << 16
 	SignatureHeader = "X-Signature-Ed25519"
@@ -217,6 +233,23 @@ func (i Interaction) Who() string {
 		return i.User.ID
 	}
 	return ""
+}
+
+// Typed is what someone wrote in a box.
+func (i Interaction) Typed() string {
+	for _, row := range i.Data.Components {
+		for _, c := range row.Components {
+			return c.Value
+		}
+	}
+	return ""
+}
+
+// AskReply opens a box to answer an event in.
+func AskReply(e notice.Event) map[string]any {
+	box := map[string]any{"type": 4, "custom_id": "words", "label": "Your answer", "style": 2, "max_length": notice.MaxChatAnswer, "required": true}
+	return map[string]any{"type": Modal, "data": map[string]any{"custom_id": fmt.Sprintf("%s:%d", ReplyID, e.ID),
+		"title": clip("Answer "+notice.Called(e.Producer), 45), "components": []any{map[string]any{"type": 1, "components": []any{box}}}}}
 }
 
 // Reply is an answer only the person who pressed sees.

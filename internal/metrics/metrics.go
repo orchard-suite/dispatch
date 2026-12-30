@@ -76,7 +76,7 @@ func New(stats func() Stats) (*Metrics, error) {
 	if mt.heartbeats, err = m.Int64Counter("dispatch.heartbeats", metric.WithDescription("Heartbeats, by outcome: beat, late, or back.")); err != nil {
 		return nil, err
 	}
-	if mt.replies, err = m.Int64Counter("dispatch.replies", metric.WithDescription("Answers people sent back, by source (sms, discord) and outcome: acknowledged, escalated, unknown, or refused.")); err != nil {
+	if mt.replies, err = m.Int64Counter("dispatch.replies", metric.WithDescription("Answers people sent back, by source (sms, discord, teams, email) and outcome: acknowledged, escalated, unknown, refused, handed, retry, failed, or dropped.")); err != nil {
 		return nil, err
 	}
 	if mt.receipts, err = m.Int64Counter("dispatch.receipts", metric.WithDescription("Delivery reports on messages, by source and outcome: delivered or undelivered.")); err != nil {

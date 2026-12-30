@@ -369,6 +369,54 @@ ALTER TABLE action_items ADD COLUMN work_wanted INTEGER NOT NULL DEFAULT 0;`,
 	// 15: an incident keeps the catalog entity its alert named, such as
 	// the subscription a budget covers.
 	`ALTER TABLE incidents ADD COLUMN entity TEXT NOT NULL DEFAULT '';`,
+	// 16: answers come back. An event's reply token is kept apart from it,
+	// sealed; a product registers the addresses it takes mail at; an answer
+	// is a row, with its files, before it is handed to its product; and the
+	// inbox keeps how far it has read.
+	`CREATE TABLE event_replies (
+  event_id INTEGER PRIMARY KEY REFERENCES notice_events(id) ON DELETE CASCADE,
+  token TEXT NOT NULL
+);
+CREATE TABLE mail_addresses (
+  address TEXT PRIMARY KEY,
+  producer TEXT NOT NULL,
+  registered_at TEXT NOT NULL
+);
+CREATE TABLE answers (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  producer TEXT NOT NULL,
+  medium TEXT NOT NULL,
+  event_id INTEGER NOT NULL DEFAULT 0,
+  person TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  subject TEXT NOT NULL DEFAULT '',
+  sender TEXT NOT NULL,
+  vouched INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  received_at TEXT NOT NULL,
+  state TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_at TEXT NOT NULL,
+  status INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT NOT NULL DEFAULT '',
+  sent_at TEXT
+);
+CREATE INDEX answers_due ON answers(state, next_at);
+CREATE TABLE answer_files (
+  answer_id TEXT NOT NULL REFERENCES answers(id) ON DELETE CASCADE,
+  n INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  data BLOB NOT NULL,
+  PRIMARY KEY (answer_id, n)
+);
+CREATE TABLE inboxes (
+  name TEXT PRIMARY KEY,
+  cursor TEXT NOT NULL
+);`,
 }
 
 // upgrade runs the upgrades this database has not had, each in its own

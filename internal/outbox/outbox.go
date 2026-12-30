@@ -54,6 +54,7 @@ type Outbox struct {
 	annals                      *annals.Poster
 	acknowledged                []AckHook
 	hush                        func(ctx context.Context, e notice.Event) bool
+	answering                   Answering
 	// Now is replaced in tests.
 	Now func() time.Time
 }
@@ -126,6 +127,7 @@ func (o *Outbox) Accept(ctx context.Context, e notice.Event) (Accepted, error) {
 		}
 		o.log.InfoContext(ctx, "event moved nothing", "producer", e.Producer, "move", move, "reason", "no open thread")
 		o.decide(ctx, "notice.drop", e, incident.System(e.Producer), map[string]string{"reason": "no_open_thread", "move": string(move)})
+		e.Reply = nil
 		return Accepted{Event: e, Dropped: "no open thread under this dedup_key"}, nil
 	}
 	if e.Key == "" {
@@ -191,7 +193,8 @@ func (o *Outbox) Accept(ctx context.Context, e notice.Event) (Accepted, error) {
 		}
 		e.Thread = thread.ID
 	}
-	stored, fresh, err := o.store.InsertEvent(ctx, e, now)
+	sealed := o.answerable(ctx, &e)
+	stored, fresh, err := o.store.InsertEvent(ctx, e, sealed, now)
 	if err != nil {
 		return Accepted{}, err
 	}
@@ -282,6 +285,41 @@ func (o *Outbox) decide(ctx context.Context, verb string, e notice.Event, by inc
 		key = fmt.Sprintf("notice:%s:%s:%d", e.Producer, verb, o.Now().UnixNano())
 	}
 	o.annals.Decide(ctx, annals.Decision{Verb: verb, Kind: "notice", ID: fmt.Sprint(e.ID), Title: e.Title, By: by, Key: key, Labels: labels, At: o.Now()})
+}
+
+// Answering is how answers to notices come back.
+type Answering struct {
+	// Takes says whether a producer's answers have somewhere to go.
+	Takes func(producer string) bool
+	// ReplyTo is the address a reply to one message goes to and that
+	// message's own Message-ID; nil when the desk reads no mail.
+	ReplyTo func(messageID int64) (address, id string)
+}
+
+// UseAnswers lets events that carry a reply token be answered.
+func (o *Outbox) UseAnswers(a Answering) { o.answering = a }
+
+// answerable takes the reply token off an event and seals it, and says on
+// the event whether it can be answered. An event whose token cannot be kept,
+// or whose producer has nowhere to take an answer, is sent all the same and
+// offers no way to answer.
+func (o *Outbox) answerable(ctx context.Context, e *notice.Event) (sealed string) {
+	reply := e.Reply
+	e.Reply, e.Answers = nil, false
+	if reply == nil {
+		return ""
+	}
+	if o.answering.Takes == nil || !o.answering.Takes(e.Producer) {
+		o.log.WarnContext(ctx, "an event asks for answers its producer has no door for", "producer", e.Producer, "kind", e.Kind)
+		return ""
+	}
+	sealed, err := o.seal.Seal(reply.Token)
+	if err != nil {
+		o.log.WarnContext(ctx, "an event's reply token could not be kept", "producer", e.Producer, "kind", e.Kind, "error", err)
+		return ""
+	}
+	e.Answers = true
+	return sealed
 }
 
 // UseHush asks h of every event whether a maintenance window quiets it.
@@ -516,7 +554,7 @@ func (o *Outbox) Test(ctx context.Context, channelID int64, by string) (notice.D
 	e, _, err := o.store.InsertEvent(ctx, notice.Event{
 		Producer: "dispatch", Kind: "notice.test", Key: fmt.Sprintf("test-%d-%d", channelID, now.UnixNano()),
 		Title: "A test from dispatch", Text: by + " sent this to check that " + ch.Name + " gets dispatch's messages.", At: now,
-	}, now)
+	}, "", now)
 	if err != nil {
 		return notice.Delivery{}, err
 	}

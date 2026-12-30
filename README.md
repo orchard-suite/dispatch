@@ -217,6 +217,8 @@ the Entra token of an Azure Monitor action group's secure webhook.
 | `POST /v1/incidents/{id}/merge` | Merge it into another. Body: `{"into","actor"}`. |
 | `GET /v1/outcomes?window=30d` | The outcomes report below. |
 | `POST /v1/events` | Send an event to the channels that subscribe to it and to the people, groups, and chains it reaches (Notifications). Body: `{"kind","key","title","text","page","severity","weight","action","dedup_key","entity":{"blueprint","key","title"},"facts":[{"name","value"}],"links":[{"title","url"}],"labels":{},"to":[{"person":"a@example.com"},{"group":"platform"},{"chain":"platform-oncall"}],"at"}`. Answers `{"event","queued","messages","pages","repeat","deduplicated","dropped"}`. An unknown group or chain is a 400 naming it. `brief` is what the event says in parts (`{"over","headline","place":{"name","live"},"by","due","blocks","pictures"}`), which dispatch draws for each medium (**What a notice looks like**, under Notifications; every field is in `openapi.yaml`). `page` is the event drawn by its producer as a whole HTML page, at most 256 KiB, which a letter sends as its body and no other medium is given. `pictures` (`[{"id","type","data"}]`, `data` in base64) are the pictures that page shows by content id (`<img src="cid:<id>">`): at most 64, PNG, JPEG, or GIF, 1 MiB together, and only beside a page. A letter carries them inline, through Graph as inline attachments and through SMTP in a `multipart/related` part, so a mail client shows them with nothing to load. |
+| `PUT /v1/addresses` | A product registers the addresses it takes mail at (**Answers** below). Body: `{"addresses":["desk+beacon@example.com"]}`, its whole set, at most 100; an empty list gives them up. Answers `{"addresses": n}`. A personal token or the shared secret is a 403; an address another product holds, a desk that reads no mail, or a product `ANSWERS_TO` does not name is a 409. |
+| `GET /v1/answers/{id}/files/{n}` | One file of an answer, at the `path` its event gave, for the token of the product it went to and no other. Kept 30 days. |
 | `PUT /v1/kinds` | A product declares the kinds of events it sends, so people can choose on **Me** how to hear of each (Notifications below). Body: `{"kinds":[{"kind","title","description","weight"}]}`, which replaces that producer's whole set; an empty list clears it. `kind` is dotted lowercase words as in an event, `title` is 1 to 120 characters, `description` at most 300, `weight` is `notice`, `notify`, or `page`, and a producer declares at most 100. Answers `{"kinds": n}`. A kind another producer declared is a 400 naming it. A personal token is a 403. |
 | `POST /v2/enqueue` | PagerDuty's Events API v2: point anything that pages PagerDuty here. The `routing_key` in the body is an issued token or the shared secret. A trigger is an alert; acknowledge notes it on the incident; resolve resolves the alert, never the incident. Answers as PagerDuty does. |
 | `POST /v1/heartbeats/{name}` | A heartbeat's check-in. `?interval=24h` makes one the desk does not know. |
@@ -418,6 +420,59 @@ A product sends what happened as an **event** (`POST /v1/events`); a
 
 Admins manage channels and subscriptions, and read the newest deliveries,
 on **Notifications**. One replica sends; the store is one SQLite file.
+
+### Answers
+
+A person answers a notice where they read it, and dispatch hands the answer
+to the product that sent the notice. Mail to a product's own address goes
+to it the same way.
+
+- An event that can be answered carries **`reply`**: `{"token": "..."}`,
+  the product's own word for what is answered, up to 2000 characters.
+  dispatch keeps it sealed, shows it to nobody, and hands it back with
+  every answer. Only a product `ANSWERS_TO` lists has a door to take
+  answers; an event from any other is sent with no way to answer it.
+- **Mail**: each letter carries a `Reply-To` of its own, `MAIL_FROM` with a
+  signed code after a `+`, on both mail senders. A reply is matched by
+  that code, there or in the message it says it replies to, and never by
+  its subject. It needs `MAIL_INBOX`.
+- **Teams**: the bot's card has a box and a **Reply** button. The answer is
+  from the person whose Teams account sent it.
+- **Discord**: the bot's message has a **Reply** button that opens a box.
+  The answer is from the person whose **Me** page has the account.
+- A `teams` or `discord` webhook channel has nothing to send an answer
+  back, and a text's number can be forged and names no notice, so none of
+  them offers one.
+- **Mail to a product**: a product registers its addresses with
+  `PUT /v1/addresses`, and mail to one is handed to it with its files. Each
+  must reach the mailbox dispatch reads. Any other mail there is left
+  alone: dispatch sees its headers, reads no more, keeps nothing, and
+  marks nothing read.
+- An answer is handed on as a CloudEvent, `dispatch.reply.received` or
+  `dispatch.mail.received`, posted to the product's door as dispatch's own
+  Entra app. It holds the token, which notice was answered, the new words
+  with quoted text and signatures taken off, the files, the sender's
+  address, and **`vouched`**: whether the mail service vouched for that
+  address. The whole shape is under `webhooks` in `openapi.yaml`. The
+  product reads each file from `GET /v1/answers/{id}/files/{n}`.
+- dispatch gives the sender **no authority**. What an answer means, and
+  whether its sender may say it, is the product's to decide, and an
+  unvouched sender may be anyone.
+- **Vouched** is read from the mailbox's own check and nothing the sender
+  can write: over IMAP, the top `Authentication-Results` line when
+  `MAIL_INBOX_VOUCHER` wrote it; through Graph, Exchange's own verdict. A
+  DMARC pass, or a DKIM or SPF pass for the sender's own domain, vouches.
+- **Mail a machine sent** is dropped: an automatic reply, a bounce, a list,
+  or bulk mail, and any mail from dispatch. dispatch marks its own letters
+  as a machine's, so two desks never answer each other. Graph takes no
+  standard header on a letter, so there the marks are
+  `X-Auto-Response-Suppress` and `X-Dispatch`; SMTP adds
+  `Auto-Submitted`.
+- An answer is a row before it is handed on, and is handed on once. A
+  product that is away is tried again for three days. When an answer
+  cannot be handed on, its sender is told, once, and only when they were
+  vouched for: dispatch never writes to an address nobody vouched for.
+  Answers and their files are forgotten after 30 days.
 
 ### People, groups, and chains
 
@@ -940,6 +995,8 @@ Routing decisions, each keyed so a retried post counts once:
 | `person.save`, `group.save`, `chain.save`, `channel.add`, `subscription.add`, `subscription.pause`, `token.issue`, `settings.save`, and each `.remove` | An admin, or a person on **Me**, changed how notices are routed | The person |
 | `person.choose` | A person set, on **Me**, how they hear of one kind of event: labelled with the `kind` and `media` (the media, `list` for list only, or `rules` when they cleared the row) | The person |
 | `kinds.declare` | A product replaced the kinds it declares: labelled with how many `kinds` it now has and how many it `dropped` | The producer (`system`) |
+| `answer.take`, `answer.drop`, `answer.give_up` | An answer came for a product (labelled with its `producer`, `kind`, `medium`, whether its sender was `vouched`, and how many `files`), was dropped with its `reason`, such as a machine's mail, or was refused or not taken for three days | The person who answered, when vouched for; else the medium (`system`) or `dispatch` |
+| `addresses.register` | A product replaced the addresses it takes mail at: labelled with how many it now has | The producer (`system`) |
 | `change.observed` | The watch closed on a change: its target is the change (the system and key of its `change.stated` event), its `cause` that event, each sight an effect with its `verdict`, each joined incident an item, labelled with the `watch` and how many sights were `clean`, `harm`, and `blind`. Saved and handed on until taken, unlike the decisions above | `dispatch` (`system`) |
 
 Retries are not decisions and are not posted. `event_key` of an incident
@@ -972,7 +1029,7 @@ metrics; the rest are the desk's own, in `internal/metrics`:
 | `dispatch.pages` | outcome: `started`, `escalated`, `acknowledged`, `unanswered` |
 | `dispatch.alerts` | source, outcome: `incident`, `notice`, `quieted`, `dropped` |
 | `dispatch.heartbeats` | outcome: `beat`, `late`, `back` |
-| `dispatch.replies` | source (`sms`, `discord`), outcome: `acknowledged`, `escalated`, `unknown`, `refused` |
+| `dispatch.replies` | source (`sms`, `discord`, `teams`, `email`), outcome: `acknowledged`, `escalated`, `unknown`, `refused`; for an answer on its way to a product, `handed`, `retry`, `failed`, `dropped` |
 | `dispatch.receipts` | source, outcome: `delivered`, `undelivered` |
 | `dispatch.assist` | outcome: `done`, `failed` |
 | `dispatch.orrery.pushes` | outcome |
@@ -993,7 +1050,7 @@ metrics; the rest are the desk's own, in `internal/metrics`:
 | `SESSION_ADDR`, `API_ADDR`, `STATUS_ADDR` | Listen addresses. Defaults `:8080`, `:8081`, and off. |
 | `ALERTMANAGER_TOKEN` | The shared secret the API port accepts beside issued tokens. |
 | `DESK_ROLE`, `ADMIN_ROLE` | Bare front-door roles. Defaults `User`, `Admin`. |
-| `SECRET_KEY` | Seals channel URLs. Without it no channel can be added; changing it leaves saved channels unopenable. |
+| `SECRET_KEY` | Seals channel URLs and reply tokens, and signs the addresses people reply to. Without it no channel can be added and no notice can be answered; changing it leaves saved channels unopenable and letters already sent unanswerable. |
 | `NOTIFY_WEBHOOK_URL` | Where the older single incident webhook goes. Off when empty. |
 | `NOTIFY_WEBHOOK_SECRET` | Signs the older webhook's posts like a webhook channel's. A secret. |
 | `ORRERY_URL`, `ORRERY_TOKEN`, `ORRERY_PUSH_TOKEN` | The hub's ingest base URL, a read token, a source token. Without a read token the source token reads too. The source token pushes incidents, so its source needs the `it_incident` blueprint. |
@@ -1022,6 +1079,11 @@ metrics; the rest are the desk's own, in `internal/metrics`:
 | `ION_BIN`, `ION_DATA_DIR`, `ION_SOCKET_PATH` | The engine, its working directory, and its socket. The image sets `/usr/local/bin/ion` and `/ion`; keep `ION_DATA_DIR` short, because the engine puts Unix sockets under it. |
 | `ASSIST_TOOLS_TOKEN` | A hub access token whose role holds only `tools.read`. With `ORRERY_URL`, it lends an investigation the hub's read tools (The assistant). A secret. Without it an investigation has no data tools. |
 | `MAIL_SMTP_URL` | Sends email through an SMTP server instead: `smtp://user:pass@host:587` (STARTTLS, required before signing in) or `smtps://user:pass@host:465`. A secret; never logged. Set one transport, not both. |
+| `MAIL_INBOX` | The mailbox answers and products' mail come to, which must be `MAIL_FROM`'s and take plus addresses: `graph`, read as `MAIL_GRAPH_APP_ID`, which then also needs Exchange's `Application Mail.Read` role on it; or `imaps://user:pass@host:993`, a secret, never logged. Only new mail is read, from when it is first set. Off when empty, and needs `ANSWERS_TO` and `SECRET_KEY`. |
+| `MAIL_INBOX_VOUCHER` | Over IMAP, the name the mailbox's own server signs `Authentication-Results` with. Default `mx.google.com` for `imap.gmail.com`. Without one no sender is vouched for. |
+| `ANSWERS_TO` | The products that take answers, separated by commas, each `<producer>=<url>\|<scope>`: the URL its events are posted to and the scope dispatch signs in for, such as `beacon=https://beacon.example.com/api/v1/events\|api://beacon/.default`. A product listed twice, or an entry that is not whole, stops the desk at start. |
+| `ANSWERS_APP_ID`, `ANSWERS_TENANT_ID`, `ANSWERS_TOKEN_FILE` | The Entra app or managed identity dispatch signs in to those doors as, its tenant, and its federated token file. Default `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_FEDERATED_TOKEN_FILE`. Each product decides whether to let it in. |
+| `AZURE_AUTHORITY_HOST` | Where that sign-in happens. Default `https://login.microsoftonline.com`; Azure's workload identity sets it. |
 | `ANNALS_URL`, `ANNALS_TOKEN` | Annals's API base URL and a token issued for the source `dispatch`. Off unless both are set. |
 | `WATCH_APP_ID`, `WATCH_TENANT_ID`, `WATCH_TOKEN_FILE` | The Entra app or managed identity the watch reads Azure stores as, its tenant, and its federated token file. Default `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_FEDERATED_TOKEN_FILE`. It needs Log Analytics Reader on what an Azure Monitor store reads, and metrics and Resource Health reads on what an Azure platform store reads. Without one every Azure store is blind. |
 | `GATE_PACK` | The path of the estate's gate pack, the one place it names its own effect kinds. The desk reads only its `kinds` list, and takes every change that names one. Without it the desk knows the base kinds and the settings' alone, and refuses a change that names any other. |

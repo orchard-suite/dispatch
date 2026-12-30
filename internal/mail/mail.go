@@ -15,6 +15,10 @@ import (
 	"github.com/orchard-suite/dispatch/internal/notice"
 )
 
+// OwnHeader marks a letter as dispatch's own, so an inbox that finds one
+// drops it.
+const OwnHeader = "X-Dispatch"
+
 // Sender sends one letter to one address.
 type Sender interface {
 	Send(ctx context.Context, to string, l notice.Letter) (int, error)
