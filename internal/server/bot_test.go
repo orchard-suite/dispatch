@@ -20,12 +20,14 @@ type product struct {
 	mu     sync.Mutex
 	calls  []string
 	bodies []string
+	keys   []string
 }
 
 func (p *product) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	p.mu.Lock()
 	p.bodies = append(p.bodies, string(raw))
+	p.keys = append(p.keys, r.Header.Get("Idempotency-Key"))
 	p.calls = append(p.calls, r.URL.Path+" "+r.Header.Get("Authorization"))
 	p.mu.Unlock()
 	if strings.HasSuffix(r.URL.Path, "/decline") {
@@ -180,16 +182,21 @@ func TestBotAnswersAProductsQuestionAsThePerson(t *testing.T) {
 		"conversation": map[string]string{"id": "conv-1"}, "channelData": map[string]any{"tenant": map[string]string{"id": teamstest.TenantID}},
 		"value": map[string]any{"action": map[string]any{"verb": "act", "data": map[string]any{"event": 1, "action": 0}}, "authentication": map[string]string{"token": teamstest.SSO}},
 	})
-	req := httptest.NewRequest(http.MethodPost, "/api/messages", strings.NewReader(string(click)))
-	req.Header.Set("Authorization", "Bearer "+svc.Sign(svc.Claims()))
-	if rec := h.do(h.api, req); !strings.Contains(rec.Body.String(), "Ada answered this in Teams.") {
-		t.Fatalf("the card does not say who answered: %s", rec.Body.String())
+	for range 2 {
+		req := httptest.NewRequest(http.MethodPost, "/api/messages", strings.NewReader(string(click)))
+		req.Header.Set("Authorization", "Bearer "+svc.Sign(svc.Claims()))
+		if rec := h.do(h.api, req); !strings.Contains(rec.Body.String(), "Ada answered this in Teams.") {
+			t.Fatalf("the card does not say who answered: %s", rec.Body.String())
+		}
 	}
 	if len(orrery.calls) != 0 {
 		t.Fatalf("another product was called: %v", orrery.calls)
 	}
-	if len(asker.calls) != 1 || asker.calls[0] != "/api/v1/items/AUTH-1/answer Bearer "+teamstest.Token("alertmanager") || asker.bodies[0] != `{"question":"q1","option":"Postgres"}` {
+	if len(asker.calls) != 2 || asker.calls[0] != "/api/v1/items/AUTH-1/answer Bearer "+teamstest.Token("alertmanager") || asker.bodies[0] != `{"question":"q1","option":"Postgres"}` {
 		t.Fatalf("the answer was not sent as the person: %v %v", asker.calls, asker.bodies)
+	}
+	if asker.keys[0] == "" || asker.keys[0] != asker.keys[1] {
+		t.Fatalf("a press sent twice is not one press to the product: %v", asker.keys)
 	}
 }
 
