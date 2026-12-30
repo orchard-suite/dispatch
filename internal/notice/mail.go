@@ -3,6 +3,7 @@ package notice
 import (
 	"bytes"
 	"html/template"
+	"image/color"
 	"slices"
 	"sort"
 	"strings"
@@ -26,6 +27,9 @@ const (
 	sans  = "font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;"
 	serif = "font-family:Georgia,'Times New Roman',serif;"
 )
+
+// thingGround is what a thing's name sits on in a light letter.
+var thingGround = color.NRGBA{R: 0xe7, G: 0xeb, B: 0xf3, A: 255}
 
 // looks are every part of a letter. A client that knows no dark scheme
 // keeps the light one whole.
@@ -97,9 +101,6 @@ var darkCSS = func() template.CSS {
 		}
 	}
 	css.WriteString("}")
-	// Outlook on the web recolors a letter itself and marks what it changed,
-	// so there only the pictures need telling.
-	css.WriteString("[data-ogsc] .in-light{display:none!important}[data-ogsc] .in-dark{display:inline!important}")
 	return template.CSS(css.String())
 }()
 
@@ -224,7 +225,7 @@ func Mail(e Event, ack string, loc *time.Location) Letter {
 	case "warning":
 		subject = "[warning] " + subject
 	}
-	html, pictures := buf.String(), b.Pictures
+	html, pictures := buf.String(), b.tiled()
 	if e.Page != "" {
 		html, pictures = e.Page, e.Pictures
 	}
