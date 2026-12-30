@@ -97,6 +97,9 @@ var darkCSS = func() template.CSS {
 		}
 	}
 	css.WriteString("}")
+	// Outlook on the web recolors a letter itself and marks what it changed,
+	// so there only the pictures need telling.
+	css.WriteString("[data-ogsc] .in-light{display:none!important}[data-ogsc] .in-dark{display:inline!important}")
 	return template.CSS(css.String())
 }()
 
