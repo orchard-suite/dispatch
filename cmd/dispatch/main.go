@@ -236,12 +236,16 @@ func run(log *slog.Logger) error {
 	if appID := os.Getenv("BOT_APP_ID"); appID != "" {
 		bot, err := teams.New(teams.Config{
 			AppID: appID, TenantID: env("BOT_TENANT_ID", os.Getenv("AZURE_TENANT_ID")),
-			TokenFile: env("BOT_TOKEN_FILE", os.Getenv("AZURE_FEDERATED_TOKEN_FILE")), Connection: env("BOT_CONNECTION", "orrery"),
+			TokenFile: env("BOT_TOKEN_FILE", os.Getenv("AZURE_FEDERATED_TOKEN_FILE")),
 		})
 		if err != nil {
 			return err
 		}
-		srv.UseBot(server.BotConfig{Bot: bot, ActsFor: env("BOT_ACTS_FOR", "orrery"), ProductURL: os.Getenv("ORRERY_URL")})
+		products, err := server.BotProducts(env("BOT_ACTS_FOR", "orrery"), os.Getenv("ORRERY_URL"), env("BOT_CONNECTION", "orrery"))
+		if err != nil {
+			return fmt.Errorf("BOT_ACTS_FOR: %w", err)
+		}
+		srv.UseBot(server.BotConfig{Bot: bot, Products: products})
 		box.UseBot(srv.BotSender())
 		box.UseTeams(srv.BotSender())
 		botOn = true

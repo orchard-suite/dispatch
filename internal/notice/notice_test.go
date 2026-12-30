@@ -28,6 +28,9 @@ func TestValidate(t *testing.T) {
 		"severity": func(e *Event) { e.Severity = "huge" },
 		"link":     func(e *Event) { e.Links = []Link{{"x", "javascript:alert(1)"}} },
 		"entity":   func(e *Event) { e.Entity = &Ref{Blueprint: "x"} },
+		"body": func(e *Event) {
+			e.Actions = []Action{{Title: "Yes", Path: "/a", Done: "answered", Body: []byte(`["yes"]`)}}
+		},
 	} {
 		e := event()
 		bad(&e)

@@ -224,8 +224,8 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   token on the session port, and never add a route that skips either check.
 - Every change on the session port checks `Origin` against `PUBLIC_URL`.
 - A bot card's button acts only as the person who clicked, with their own
-  token from the token store, on the producer named by `BOT_ACTS_FOR`, and
-  only on a path the event itself carried. The bot never calls a product as
+  token from the token store, on a producer `BOT_ACTS_FOR` lists, and only
+  with the path and body the event itself carried. The bot never calls a product as
   itself.
 - Only an alert that pages (`incident.Pages`) opens or reopens an
   incident; any other alert is a notice. Most notices are not incidents.
