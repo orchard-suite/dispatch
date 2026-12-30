@@ -35,7 +35,7 @@ var thingGround = color.NRGBA{R: 0xe7, G: 0xeb, B: 0xf3, A: 255}
 // keeps the light one whole.
 var looks = map[string]look{
 	"ground":  {"margin:0;padding:0;background-color:#eef1f7;" + sans, "background-color:#0a0b0e"},
-	"card":    {"max-width:640px;background-color:#ffffff;border:1px solid #d8dde8;border-radius:14px;border-collapse:separate;", "background-color:#151821;border-color:#262b38"},
+	"card":    {"max-width:1120px;background-color:#ffffff;border:1px solid #d8dde8;border-radius:14px;border-collapse:separate;", "background-color:#151821;border-color:#262b38"},
 	"inner":   {"padding:22px 26px 24px;" + sans + "font-size:14px;line-height:21px;color:#2c3245;", "color:#c6cbd6"},
 	"from":    {"font-size:13px;font-weight:600;color:#070912;", "color:#ffffff"},
 	"live":    {"border:1px solid #975b00;border-radius:99px;padding:1px 10px;font-size:12px;font-weight:600;color:#975b00;white-space:nowrap;", "color:#ffb02e;border-color:#ffb02e"},
