@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.10.1](https://github.com/orchard-suite/dispatch/compare/v2.10.0...v2.10.1) (2026-12-30)
+
+### Bug Fixes
+
+* **dispatch:** send a press's key to the product ([86e3388](https://github.com/orchard-suite/dispatch/commit/86e33882136504279226d170741c13933ea07c39))
+
 ## [2.10.0](https://github.com/orchard-suite/dispatch/compare/v2.9.3...v2.10.0) (2026-12-30)
 
 ### Features
