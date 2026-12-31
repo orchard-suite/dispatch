@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -27,6 +28,8 @@ const (
 	MaxText  = 20000
 	MaxFiles = 25
 	maxParts = 200
+	// wholeText is the file that holds words longer than MaxText.
+	wholeText = "message.txt"
 )
 
 // Words is what a person wrote in one message: the subject's line, their
@@ -66,10 +69,22 @@ func Read(raw []byte, reply bool) (Words, error) {
 		w.Files = append(w.Files, f.File)
 	}
 	if utf8.RuneCountInString(w.Text) > MaxText {
-		w.Files = append(w.Files, file("message.txt", "text/plain; charset=utf-8", []byte(w.Text)))
+		w.Files = append(w.Files, file(wholeText, "text/plain; charset=utf-8", []byte(w.Text)))
 		w.Text = clip(w.Text, MaxText)
 	}
 	return w, nil
+}
+
+// MarkQuoted is the files of the whole of a message, each marked that only
+// its quoted words showed: said is the same message read as a reply. Words
+// too long to carry come whole as a file, which is never marked.
+func MarkQuoted(whole, said Words) []notice.File {
+	files := slices.Clone(whole.Files)
+	for i, f := range files {
+		same := func(x notice.File) bool { return x.SHA256 == f.SHA256 }
+		files[i].Quoted = f.Name != wholeText && !slices.ContainsFunc(said.Files, same)
+	}
+	return files
 }
 
 // reader collects a message's parts.

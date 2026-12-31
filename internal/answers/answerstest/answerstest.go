@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/orchard-suite/dispatch/internal/answers"
+	"github.com/orchard-suite/dispatch/internal/notice"
 )
 
 // Scope is what the product's door is signed in for.
@@ -28,9 +29,11 @@ type Answer struct {
 		Address, Subject, Medium,
 		From, Text string
 		Vouched bool
+		Thread  *notice.Conversation
 		Files   []struct {
 			Name, Type, SHA256, Path string
 			Size                     int
+			Quoted                   bool
 		}
 	}
 }

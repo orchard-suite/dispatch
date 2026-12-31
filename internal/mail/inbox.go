@@ -7,7 +7,11 @@ import (
 	"net/mail"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
+
+	"github.com/orchard-suite/dispatch/internal/notice"
 )
 
 // Inbox is the mailbox that answers come back to. It is only ever read:
@@ -110,6 +114,26 @@ func From(h mail.Header) (string, error) {
 		return "", errors.New("the message is not from one address")
 	}
 	return strings.ToLower(list[0].Address), nil
+}
+
+// maxAnswers is the most earlier mail one message is said to answer.
+const maxAnswers = 50
+
+var messageID = regexp.MustCompile(`<[^<>\s]{1,995}>`)
+
+// ThreadOf is a message's own Message-ID and those it answers, the nearest
+// first: what it replies to, then its References from the last back.
+func ThreadOf(h mail.Header) *notice.Conversation {
+	t := &notice.Conversation{ID: messageID.FindString(h.Get("Message-Id")), Answers: []string{}}
+	ids := messageID.FindAllString(strings.Join(h["In-Reply-To"], " "), -1)
+	refs := messageID.FindAllString(strings.Join(h["References"], " "), -1)
+	slices.Reverse(refs)
+	for _, id := range append(ids, refs...) {
+		if len(t.Answers) < maxAnswers && !slices.Contains(t.Answers, id) {
+			t.Answers = append(t.Answers, id)
+		}
+	}
+	return t
 }
 
 // Machine says why a message was sent by a machine and not by a person, or

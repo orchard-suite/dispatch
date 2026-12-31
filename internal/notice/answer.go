@@ -45,12 +45,15 @@ type Answer struct {
 	EventID int64
 	Person  string
 	// Address is the registered address mail came to, and Subject its line.
-	Address  string
-	Subject  string
-	Sender   string
-	Vouched  bool
-	Text     string
-	Files    []File
+	Address string
+	Subject string
+	Sender  string
+	Vouched bool
+	Text    string
+	Files   []File
+	// Thread is where mail stands in its conversation; nil for any other
+	// answer.
+	Thread   *Conversation
 	At       time.Time
 	State    DeliveryState
 	Attempts int
@@ -61,12 +64,27 @@ type Answer struct {
 	SentAt    *time.Time
 }
 
+// Conversation names one mail and the earlier ones it answers, as its headers do,
+// so a product can put an answer to a mail it holds beside that mail.
+type Conversation struct {
+	// ID is the mail's own Message-ID, "" when it has none.
+	ID string `json:"id,omitempty"`
+	// Answers are the Message-IDs it answers, the nearest first.
+	Answers []string `json:"answers"`
+	// Text is the mail's new words alone, with what it quotes taken out: for
+	// a mail that answers another.
+	Text string `json:"text,omitempty"`
+}
+
 // File is one file sent with an answer.
 type File struct {
 	Name   string `json:"name"`
 	Type   string `json:"type"`
 	Size   int    `json:"size"`
 	SHA256 string `json:"sha256"`
+	// Quoted is a picture that sat in the words a mail quotes, and is not
+	// new.
+	Quoted bool   `json:"quoted,omitempty"`
 	Data   []byte `json:"-"`
 }
 
