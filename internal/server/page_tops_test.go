@@ -16,6 +16,7 @@ import (
 // picture of each page.
 func TestPageTops(t *testing.T) {
 	h := newHarness(t)
+	h.desk.Notices().UseMail(&inbox{})
 	h.do(h.session, asPerson(httptest.NewRequest(http.MethodGet, "/", nil), member, "User"))
 	h.do(h.api, bearer(httptest.NewRequest(http.MethodPost, "/v1/alertmanager", fixture(t, "alertmanager_firing.json")), shared))
 	first := h.openByHand(t, "Checkout is failing", "critical", "Payments time out after the deploy.")
