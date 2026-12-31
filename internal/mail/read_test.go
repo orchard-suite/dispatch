@@ -2,6 +2,7 @@ package mail
 
 import (
 	"net/mail"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -107,6 +108,22 @@ func TestMachineMailIsKnown(t *testing.T) {
 			t.Errorf("%q: %q", line, got)
 		}
 	}
+	// A person's mail that an Exchange rule sent on carries Exchange's own mark; a machine's keeps the machine's too.
+	const rule = "Resent-From: <help@example.com>\r\nX-MS-Exchange-Generated-Message-Source: Mailbox Rules Agent\r\nAuto-Submitted: auto-generated"
+	for line, machine := range map[string]bool{
+		rule: false,
+		rule + "\r\nAuto-Submitted: auto-generated":                         true,
+		rule + "\r\nAuto-Submitted: auto-replied":                           true,
+		rule + "\r\nX-Dispatch: notice":                                     true,
+		"Resent-From: <help@example.com>\r\nAuto-Submitted: auto-generated": true,
+	} {
+		if got := Machine(headers(t, person, line)); (got != "") != machine {
+			t.Errorf("%q: %q", line, got)
+		}
+	}
+	if to := Recipients(headers(t, person, "To: <old-help@example.net>", rule)); !slices.Contains(to, "help@example.com") {
+		t.Errorf("mail to another address of a mailbox that redirects came to %v", to)
+	}
 	if Machine(headers(t, "From: MAILER-DAEMON@example.com")) == "" {
 		t.Error("a mail system's own mail is not known")
 	}
@@ -141,6 +158,8 @@ func TestVouchedTrustsOnlyTheMailServicesOwnWord(t *testing.T) {
 
 	g := &Graph{}
 	const as = "X-MS-Exchange-Organization-AuthAs: "
+	const sent = "Resent-From: <help@example.com>"
+	const inside = "Authentication-Results: dkim=none (message not signed) header.d=none;dmarc=none action=none header.from=example.com;"
 	pass := "Authentication-Results: spf=pass (sender IP is 192.0.2.1) smtp.mailfrom=example.com; dkim=pass (signature was verified) header.d=example.com;dmarc=pass action=none header.from=example.com;compauth=pass reason=100"
 	for name, c := range map[string]struct {
 		lines []string
@@ -152,6 +171,14 @@ func TestVouchedTrustsOnlyTheMailServicesOwnWord(t *testing.T) {
 		"not let in by Exchange":    {[]string{pass}, false},
 		"two words on who it is":    {[]string{as + "Anonymous", as + "Internal"}, false},
 		"best guess without policy": {[]string{as + "Anonymous", strings.ReplaceAll(pass, "dmarc=pass", "dmarc=bestguesspass")}, true},
+		// Mail a rule sent on is Internal whoever wrote it: its writer is vouched for only when nothing says it came in from outside.
+		"sent on, written inside":      {[]string{as + "Internal", sent, inside, inside}, true},
+		"sent on, nothing said":        {[]string{as + "Internal", sent}, false},
+		"sent on, forged outside":      {[]string{as + "Internal", sent, inside, "Authentication-Results: spf=fail smtp.mailfrom=example.org; dkim=none (message not signed) header.d=none;dmarc=fail action=oreject header.from=example.com"}, false},
+		"sent on, checked outside":     {[]string{as + "Internal", sent, inside, "Authentication-Results: spf=pass smtp.mailfrom=example.org; dkim=none; dmarc=none action=none header.from=example.com"}, false},
+		"sent on, sealed outside":      {[]string{as + "Internal", sent, inside, "ARC-Seal: i=1; a=rsa-sha256; cv=none; d=microsoft.com"}, false},
+		"sent on, another writer":      {[]string{as + "Internal", sent, "Authentication-Results: dkim=none (message not signed) header.d=none;dmarc=none action=none header.from=example.org"}, false},
+		"sent on, let in from outside": {[]string{as + "Internal", "X-MS-Exchange-Inbox-Rules-Loop: help@example.com", inside, "Received-SPF: Fail (protection.outlook.com)"}, false},
 	} {
 		if got := g.Vouched(headers(t, append(c.lines, "From: ada@example.com")...), "ada@example.com"); got != c.want {
 			t.Errorf("Exchange, %s: %v", name, got)
