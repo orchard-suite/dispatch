@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.11.1](https://github.com/orchard-suite/dispatch/compare/v2.11.0...v2.11.1) (2026-12-31)
+
+### Bug Fixes
+
+* **dispatch:** count a page's lines in one font ([d47b458](https://github.com/orchard-suite/dispatch/commit/d47b45880450338b2a32703eaa2e06acbfda001f))
+
 ## [2.11.0](https://github.com/orchard-suite/dispatch/compare/v2.10.1...v2.11.0) (2026-12-30)
 
 ### Features
