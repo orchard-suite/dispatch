@@ -99,7 +99,7 @@ func (s *Server) apiRole(w http.ResponseWriter, r *http.Request, by caller) {
 		writeError(w, http.StatusBadRequest, "the body must be JSON with role and person")
 		return
 	}
-	inc, err := s.desk.SetRole(r.Context(), id, in.Role, in.Person, string(by))
+	inc, err := s.desk.SetRole(r.Context(), id, in.Role, in.Person, actor(r, by, "").Name())
 	if s.failed(w, r, err, "role") {
 		return
 	}
@@ -117,9 +117,7 @@ func (s *Server) apiMerge(w http.ResponseWriter, r *http.Request, by caller) {
 		writeError(w, http.StatusBadRequest, "the body must be JSON with into")
 		return
 	}
-	actor := incident.System(string(by))
-	actor.For = strings.TrimSpace(in.Actor)
-	inc, err := s.desk.Merge(r.Context(), id, in.Into, actor)
+	inc, err := s.desk.Merge(r.Context(), id, in.Into, actor(r, by, in.Actor))
 	if s.failed(w, r, err, "merge") {
 		return
 	}

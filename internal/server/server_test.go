@@ -100,6 +100,7 @@ func asPerson(req *http.Request, email, roles string) *http.Request {
 	req.Header.Set("X-Forwarded-Email", email)
 	req.Header.Set("X-Forwarded-Groups", roles)
 	req.Header.Set("Origin", publicURL)
+	req.Host = "dispatch.test"
 	return req
 }
 

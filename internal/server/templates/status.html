@@ -74,6 +74,7 @@ form.follow button { min-height:44px; padding:0 18px; border-radius:10px; border
 {{if .Inside}}<div class="inside"><span>The inside view: every open incident and every note, as the desk sees them.</span><a href="/">Back to the desk</a></div>{{end}}
 <h1>{{.Page.Title}}</h1>
 {{if .Said}}<div class="panel said" role="status">{{.Said}}</div>{{end}}
+{{with .Button}}<form method="post" action="{{.Action}}" class="panel follow"><input type="hidden" name="token" value="{{.Token}}"><button type="submit">{{.Label}}</button></form>{{end}}
 <div class="say {{.Page.Overall}}"><i></i><p>{{if eq .Page.Overall "operational"}}All systems operational{{else if eq .Page.Overall "degraded"}}Some systems are degraded{{else}}Some systems are down{{end}}{{if ne .Page.Overall "operational"}}{{$n := 0}}{{range .Page.Components}}{{if ne .State "operational"}}{{if $n}}, {{else}}<span class="which">: {{end}}{{$n = 1}}{{.Name}}{{end}}{{end}}{{if $n}}</span>{{end}}{{end}}.</p></div>
 <p class="at">{{if .Page.Incidents}}{{len .Page.Incidents}} incident{{if ne (len .Page.Incidents) 1}}s{{end}} in progress. {{end}}Checked {{clock .Page.At}} UTC.</p>
 

@@ -6,12 +6,17 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/orchard-suite/dispatch/internal/discord"
 	"github.com/orchard-suite/dispatch/internal/notice"
 )
+
+// signedAt is the time the tests' interactions are signed for.
+var signedAt = strconv.FormatInt(time.Now().Unix(), 10)
 
 func TestADiscordPressActsAsItsPerson(t *testing.T) {
 	h := newHarness(t)
@@ -30,12 +35,12 @@ func TestADiscordPressActsAsItsPerson(t *testing.T) {
 	}
 	press := func(body string, sign bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/api/discord", strings.NewReader(body))
-		sig := ed25519.Sign(priv, append([]byte("1700000000"), body...))
+		sig := ed25519.Sign(priv, append([]byte(signedAt), body...))
 		if !sign {
 			sig[0] ^= 1
 		}
 		req.Header.Set(discord.SignatureHeader, hex.EncodeToString(sig))
-		req.Header.Set(discord.TimestampHeader, "1700000000")
+		req.Header.Set(discord.TimestampHeader, signedAt)
 		return h.do(h.api, req)
 	}
 	if rec := press(`{"type":1}`, true); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"type":1`) {

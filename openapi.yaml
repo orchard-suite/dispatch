@@ -403,7 +403,8 @@ paths:
       operationId: sendEvent
       summary: Send an event to the channels, people, groups, and chains it reaches
       description: >-
-        Any product sends what happened as one event. The desk stores it and
+        Any product sends what happened as one event. A personal token may
+        send one too, with no page, to people on People. The desk stores it and
         queues it for every channel a subscription sends it to, and for the
         people, groups, and escalation chains it is addressed to in `to` or a
         subscription sends it to. Its weight decides how people are told: a
@@ -465,6 +466,12 @@ paths:
                 $ref: "#/components/schemas/NoticeAccepted"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "403":
+          description: A personal token that sends a page, or tells somebody not on People.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "500":
@@ -621,8 +628,8 @@ paths:
       operationId: receiveSmsEvents
       summary: Take Event Grid's events for the desk's SMS number
       description: >-
-        Event Grid posts here with an issued token as a static Authorization
-        header. A subscription validation is answered with its code. A text
+        Event Grid posts here with a token made for the texts door as a static
+        Authorization header; no other token opens it. A subscription validation is answered with its code. A text
         from a number on People answers the newest page that texted that
         person: ACK (or A, OK, YES) acknowledges it as them, ESC (or E, NEXT)
         tells its next step now, and the desk texts back what it did. A text
@@ -653,6 +660,12 @@ paths:
                   validationResponse: {type: string}
         "400":
           $ref: "#/components/responses/BadRequest"
+        "403":
+          description: A token not made for the texts door.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
   /v1/heartbeats/{name}:
@@ -901,7 +914,7 @@ paths:
     get:
       operationId: exportConfig
       summary: The desk's routing as one YAML document
-      description: People, groups, chains, schedules, subscriptions (channels by name), heartbeats, and settings, as PUT takes them, for keeping in git.
+      description: People, groups, chains, schedules, subscriptions (channels by name), heartbeats, and settings, as PUT takes them, for keeping in git. Needs a token made for the routing file.
       tags: [notices]
       responses:
         "200":
@@ -911,6 +924,12 @@ paths:
               schema: {type: string}
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: A token not made for the routing file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
     put:
       operationId: applyConfig
       summary: Make the desk's routing what a YAML document says
@@ -918,8 +937,8 @@ paths:
         The whole document is checked before anything changes. A section given
         replaces what the desk has; a section left out is left alone; people
         are added or changed, never removed. Channels are named, not made: a
-        channel's URL is a secret added on Notifications. A personal token may
-        not apply a document.
+        channel's URL is a secret added on Notifications. Needs a token made
+        for the routing file.
       tags: [notices]
       requestBody:
         required: true
@@ -937,7 +956,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: A personal token.
+          description: A token not made for the routing file.
           content:
             application/json:
               schema:

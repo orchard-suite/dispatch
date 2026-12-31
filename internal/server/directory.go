@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,23 +17,39 @@ import (
 	"github.com/orchard-suite/dispatch/internal/store"
 )
 
+// seenEvery is how often a person on the desk is noted as being there.
+const seenEvery = 6 * time.Hour
+
 // learn keeps everyone with a desk role as a person the desk can reach,
-// once per process. Someone with no desk role is kept only when they
-// first save something on Me.
+// and notes now and then that they are still on it, which the tokens that
+// act as them live by. Someone with no desk role is kept only when they
+// first save something on Me, and a token that acts as them stops.
 func (s *Server) learn(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		email := strings.ToLower(door.From(r.Context()).Email)
-		if _, known := s.learned.Load(email); !known && email != "" && s.onDesk(r) {
+		note := seen{onDesk: s.onDesk(r), at: time.Now()}
+		last, _ := s.learned.Load(email)
+		if was, ok := last.(seen); email != "" && (!ok || was.onDesk != note.onDesk || note.at.Sub(was.at) > seenEvery) {
 			if _, err := notice.NormalEmail(email); err == nil {
-				if err := s.store.LearnPerson(r.Context(), email, time.Now()); err != nil {
+				keep := s.store.LeftDesk
+				if note.onDesk {
+					keep = func(ctx context.Context, email string) error { return s.store.LearnPerson(ctx, email, note.at) }
+				}
+				if err := keep(r.Context(), email); err != nil {
 					s.logRequest(r.Context(), slog.LevelError, "person not learned", r, "error", err)
 				} else {
-					s.learned.Store(email, true)
+					s.learned.Store(email, note)
 				}
 			}
 		}
 		next(w, r)
 	}
+}
+
+// seen is when a person was last noted, and whether they held a desk role.
+type seen struct {
+	onDesk bool
+	at     time.Time
 }
 
 // chainLine is a chain as the People page lists it: its steps by name,
@@ -351,6 +368,7 @@ func (s *Server) formSavePerson(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) formDeletePerson(w http.ResponseWriter, r *http.Request) {
 	email := strings.ToLower(r.PathValue("email"))
+	s.learned.Delete(email)
 	s.directoryChanged(w, r, "person", email, s.store.DeletePerson(r.Context(), email))
 }
 

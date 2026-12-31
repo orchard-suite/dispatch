@@ -204,6 +204,20 @@ On the API port, every route but `/healthz` needs
 shared secret in `ALERTMANAGER_TOKEN`. `POST /v1/azuremonitor` also takes
 the Entra token of an Azure Monitor action group's secure webhook.
 
+A token opens what products use, or one door alone: the routing file or
+the texts door. An admin picks which as they make it on **Settings**,
+**Machines**, and can change it there. Neither the shared secret nor a
+personal token opens those two. A personal token acts as its person, only
+in their name, tells only people on **People**, and lives as they do: it
+stops when an admin removes them, when they lose their desk role, and
+when they have not opened the desk for 30 days. The last two mend
+themselves the next time they open it.
+
+Every port is shut by default: a route answers nobody it does not know
+unless the code names it as a public door and why. `dispatch_auth_total`
+counts who was let in and who was refused, and
+`dispatch_abuse_suspected_total` rises when somebody keeps trying.
+
 | Route | Does |
 | --- | --- |
 | `POST /v1/alertmanager` | Alertmanager's webhook receiver. Body: the version 4 payload. Answers which incidents it opened, updated, reopened, or resolved. |
@@ -229,8 +243,8 @@ the Entra token of an Azure Monitor action group's secure webhook.
 | `POST /v1/schedules/{slug}/overrides` | A cover. Body: `{"person","from","to","reason"}`. |
 | `GET /v1/calendar/{secret}.ics` | One person's shifts as an iCalendar feed. The link's secret, made on **Me** and kept only as a hash, is the credential, since a calendar app sends no bearer token. |
 | `POST /mcp` | The desk as an MCP server for agents (Agents below). |
-| `GET /v1/config`, `PUT /v1/config` | The desk's routing as one YAML document (Routing as a file below). |
-| `POST /v1/sms` | Event Grid's door for the SMS number: its validation, texts people send (`ACK` takes the page that last texted them, `ESC` passes it on), and delivery reports. Event Grid sends an issued token as a static `Authorization` header. |
+| `GET /v1/config`, `PUT /v1/config` | The desk's routing as one YAML document (Routing as a file below). Takes a token made for the routing file, and no other. |
+| `POST /v1/sms` | Event Grid's door for the SMS number: its validation, texts people send (`ACK` takes the page that last texted them, `ESC` passes it on), and delivery reports. Event Grid sends a token made for the texts door as a static `Authorization` header; no other opens it. |
 | `POST /api/discord` | The Discord bot's door: Discord's ping and a press of a card's button. Takes only a body Discord signed with the application's key; a press acts as the person whose Discord account is on their **Me**. |
 | `GET /healthz` | `ok`. |
 
@@ -837,8 +851,8 @@ and heartbeats.
 The whole document is checked before anything changes; a section given
 replaces what the desk has and a section left out is left alone, except
 that people are added or changed and never removed. A subscription names
-its channel; a channel's URL is a secret added on **Notifications**. A
-personal token may not apply a document. The binary does both:
+its channel; a channel's URL is a secret added on **Notifications**. Both
+need a token made for the routing file. The binary does both:
 
 ```bash
 DISPATCH_URL=https://dispatch.example.org DISPATCH_TOKEN=... dispatch export > routing.yaml
@@ -1093,6 +1107,7 @@ metrics; the rest are the desk's own, in `internal/metrics`:
 | `GATE_PACK` | The path of the estate's gate pack, the one place it names its own effect kinds. The desk reads only its `kinds` list, and takes every change that names one. Without it the desk knows the base kinds and the settings' alone, and refuses a change that names any other. |
 | `WATCH_CLOUDFLARE_TOKEN` | The Cloudflare API token the watch reads Cloudflare stores with: Analytics Read on each zone and account a store names, and nothing more. Without one every Cloudflare store is blind. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | OTLP export. |
+| `CLIENT_ADDRESS_HEADER` | The header the proxy in front writes a caller's address to, such as `Cf-Connecting-Ip`, so somebody who keeps trying is told apart from everyone else. Name one only where the proxy replaces what a caller sent. Unset takes the connection's own. |
 | `FARO_URL`, `FARO_API_KEY` | The browser telemetry relay. |
 
 ## Running it

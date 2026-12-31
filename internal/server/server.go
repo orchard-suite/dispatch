@@ -24,6 +24,7 @@ import (
 
 	"github.com/orchard-suite/platformkit/v3/door"
 	"github.com/orchard-suite/platformkit/v3/faro"
+	"github.com/orchard-suite/platformkit/v3/guard"
 
 	"github.com/orchard-suite/dispatch/internal/answers"
 	"github.com/orchard-suite/dispatch/internal/azuremonitor"
@@ -49,6 +50,9 @@ type Config struct {
 	FaroURL string
 	FaroKey string
 	Version string
+	// AddressHeader is the header the proxy in front writes a caller's
+	// address to, such as Cf-Connecting-Ip. Empty takes the connection's own.
+	AddressHeader string
 	// SMSSenderName and SMSPolicyURL are who the SMS opt-in on Me says
 	// texts, and the policy it links. Empty says "this desk" and links none.
 	SMSSenderName string
@@ -70,7 +74,7 @@ type Server struct {
 	// bot is the Teams bot, when one is set up; product calls its producer.
 	bot     *BotConfig
 	product *http.Client
-	// learned holds the addresses already kept as people.
+	// learned holds when each person was last noted as on the desk.
 	learned sync.Map
 	// sms answers texts people send to the desk's number, when set.
 	sms *sms.Client
@@ -125,6 +129,17 @@ func New(cfg Config, d *desk.Desk, m *metrics.Metrics, log *slog.Logger) (*Serve
 		open:         open,
 		relay:        relay,
 	}, nil
+}
+
+// port puts the guard in front of a port's routes. Its list of public doors
+// is written here, so one that is wrong stops the start.
+func (s *Server) port(mux *guard.Mux, cfg guard.Config) *guard.Port {
+	cfg.Service, cfg.AddressHeader = metrics.Service, s.cfg.AddressHeader
+	p, err := guard.New(mux, cfg, s.log)
+	if err != nil {
+		panic(err)
+	}
+	return p
 }
 
 type apiError struct {

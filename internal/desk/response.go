@@ -345,16 +345,16 @@ func (d *Desk) About(ctx context.Context, inc incident.Incident) map[string]stri
 }
 
 // Follow mails an address a link that confirms it wants the status page's
-// updates. An address already confirmed is not mailed again.
+// updates. An address already confirmed, or mailed today, is not mailed again.
 func (d *Desk) Follow(ctx context.Context, email string) error {
 	if d.outbox == nil || d.statusURL == "" {
 		return fmt.Errorf("%w: this desk mails no status updates", ErrInput)
 	}
-	token, confirmed, err := d.Store.Subscribe(ctx, email, d.Now())
-	if err != nil || confirmed {
+	token, send, err := d.Store.Subscribe(ctx, email, d.Now())
+	if err != nil || !send {
 		return err
 	}
-	_, err = d.outbox.Accept(ctx, notice.Event{Producer: Machine, Kind: "status.confirm", Key: "follow:" + token[:12] + fmt.Sprint(":", d.Now().Unix()/3600),
+	_, err = d.outbox.Accept(ctx, notice.Event{Producer: Machine, Kind: "status.confirm", Key: "follow:" + token[:12] + fmt.Sprint(":", d.Now().Unix()),
 		Title: "Confirm you want status updates", Text: "Someone asked for updates on public incidents to come to this address. If it was you, confirm; if not, do nothing and none will come.",
 		Weight: notice.WeightNotify, At: d.Now(), To: []notice.Target{{Person: email}},
 		Links: []notice.Link{{Title: "Confirm", URL: d.statusURL + "/confirm?token=" + token}}})

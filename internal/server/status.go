@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/orchard-suite/platformkit/v3/telemetry"
+	"github.com/orchard-suite/platformkit/v3/guard"
 
 	"github.com/orchard-suite/dispatch/internal/incident"
 	"github.com/orchard-suite/dispatch/internal/notice"
@@ -46,23 +46,43 @@ type StatusPage struct {
 	At         time.Time
 }
 
-// Status is the public port.
-func (s *Server) Status() http.Handler {
-	mux := http.NewServeMux()
+// Status is the public port: everyone may read it, and every door on it is
+// named so a new one is shut until it is.
+func (s *Server) Status() *guard.Port {
+	mux := guard.NewMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("ok\n"))
 	})
-	serveInstall(mux)
+	public := serveInstall(mux)
 	mux.HandleFunc("GET /{$}", s.pageStatus)
 	mux.HandleFunc("GET /status.json", s.statusJSON)
 	mux.HandleFunc("POST /follow", s.statusFollow)
-	mux.HandleFunc("GET /confirm", s.statusConfirm)
-	mux.HandleFunc("GET /unsubscribe", s.statusUnsubscribe)
-	return telemetry.Handler(mux, "status")
+	mux.HandleFunc("GET /confirm", s.statusAsk)
+	mux.HandleFunc("POST /confirm", s.statusConfirm)
+	mux.HandleFunc("GET /unsubscribe", s.statusAsk)
+	mux.HandleFunc("POST /unsubscribe", s.statusUnsubscribe)
+	return s.port(mux, guard.Config{Kind: guard.People, Public: append(public,
+		guard.Door{Pattern: "GET /healthz", Why: "Liveness; it says ok and nothing else."},
+		guard.Door{Pattern: "GET /{$}", Why: "The public status page."},
+		guard.Door{Pattern: "GET /status.json", Why: "The public status page, for a program."},
+		guard.Door{Pattern: "POST /follow", Why: "Anyone may ask to follow; the desk limits how much it mails."},
+		guard.Door{Pattern: "GET /confirm", Why: "The link in the mail, which shows one button."},
+		guard.Door{Pattern: "POST /confirm", Why: "The button, which the mail's own token names.", Keyed: true},
+		guard.Door{Pattern: "GET /unsubscribe", Why: "The link in the mail, which shows one button."},
+		guard.Door{Pattern: "POST /unsubscribe", Why: "The button, which the mail's own token names.", Keyed: true},
+	)})
 }
 
 // statusSay shows the status page with one line above it.
 func (s *Server) statusSay(w http.ResponseWriter, r *http.Request, code int, said string) {
+	s.statusShow(w, r, code, said, nil)
+}
+
+// statusButton is the one button a link in a mail leads to. A mail server
+// opens the links it checks, so opening one changes nothing.
+type statusButton struct{ Action, Token, Label string }
+
+func (s *Server) statusShow(w http.ResponseWriter, r *http.Request, code int, said string, button *statusButton) {
 	page, err := s.status(r)
 	if err != nil {
 		http.Error(w, "The status page could not be built.", http.StatusInternalServerError)
@@ -72,7 +92,7 @@ func (s *Server) statusSay(w http.ResponseWriter, r *http.Request, code int, sai
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.WriteHeader(code)
-	_ = pages["status"].Execute(w, map[string]any{"Page": page, "Version": s.cfg.Version, "Said": said, "Follow": s.desk.Notices() != nil})
+	_ = pages["status"].Execute(w, map[string]any{"Page": page, "Version": s.cfg.Version, "Said": said, "Button": button, "Follow": s.desk.Notices() != nil})
 }
 
 // statusFollow takes an address that wants the status page's updates and
@@ -90,8 +110,32 @@ func (s *Server) statusFollow(w http.ResponseWriter, r *http.Request) {
 	s.statusSay(w, r, http.StatusOK, "If that address can take mail, it has a link to confirm. Nothing comes until you follow it.")
 }
 
+// statusAsk answers a link in a mail with the button that does what the
+// link says.
+func (s *Server) statusAsk(w http.ResponseWriter, r *http.Request) {
+	token := r.URL.Query().Get("token")
+	known, err := s.store.Following(r.Context(), token)
+	if err != nil {
+		s.logRequest(r.Context(), slog.LevelError, "status follower not read", r, "error", err)
+		http.Error(w, "The link could not be read.", http.StatusInternalServerError)
+		return
+	}
+	if !known {
+		guard.UnknownKey(r, token)
+		s.statusSay(w, r, http.StatusNotFound, "That link leads nowhere now; it may have been used, or be over a week old.")
+		return
+	}
+	if r.URL.Path == "/confirm" {
+		s.statusShow(w, r, http.StatusOK, "Updates on public incidents, by email?", &statusButton{"/confirm", token, "Send me updates"})
+		return
+	}
+	s.statusShow(w, r, http.StatusOK, "Stop these emails?", &statusButton{"/unsubscribe", token, "Stop them"})
+}
+
 func (s *Server) statusConfirm(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.store.Confirm(r.Context(), r.URL.Query().Get("token")); err != nil {
+	token := r.PostFormValue("token")
+	if _, err := s.store.Confirm(r.Context(), token); err != nil {
+		guard.UnknownKey(r, token)
 		s.statusSay(w, r, http.StatusNotFound, "That link does not confirm anything.")
 		return
 	}
@@ -100,7 +144,9 @@ func (s *Server) statusConfirm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) statusUnsubscribe(w http.ResponseWriter, r *http.Request) {
-	if err := s.store.Unsubscribe(r.Context(), r.URL.Query().Get("token")); err != nil {
+	token := r.PostFormValue("token")
+	if err := s.store.Unsubscribe(r.Context(), token); err != nil {
+		guard.UnknownKey(r, token)
 		s.statusSay(w, r, http.StatusNotFound, "That link stops nothing; you may already have stopped.")
 		return
 	}
