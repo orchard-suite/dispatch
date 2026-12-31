@@ -448,6 +448,10 @@ to it the same way.
   must reach the mailbox dispatch reads. Any other mail there is left
   alone: dispatch sees its headers, reads no more, keeps nothing, and
   marks nothing read.
+- Mail to a product says where it stands in its conversation (`thread`):
+  its own Message-ID, the ones it answers, and its new words alone. So a
+  product can put a reply to a mail it holds beside that mail, even when
+  the reply answers no notice.
 - An answer is handed on as a CloudEvent, `dispatch.reply.received` or
   `dispatch.mail.received`, posted to the product's door as dispatch's own
   Entra app. It holds the token, which notice was answered, the new words

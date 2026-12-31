@@ -417,6 +417,10 @@ CREATE TABLE inboxes (
   name TEXT PRIMARY KEY,
   cursor TEXT NOT NULL
 );`,
+	// 17: mail says where it stands in its conversation, as JSON, and which
+	// of its files only its quoted words showed.
+	`ALTER TABLE answers ADD COLUMN thread TEXT NOT NULL DEFAULT '';
+ALTER TABLE answer_files ADD COLUMN quoted INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // upgrade runs the upgrades this database has not had, each in its own

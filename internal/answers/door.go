@@ -100,13 +100,15 @@ type answered struct {
 	Token  string     `json:"token,omitempty"`
 	Notice *noticeRef `json:"notice,omitempty"`
 	// Address is the registered address mail came to.
-	Address string     `json:"address,omitempty"`
-	Subject string     `json:"subject,omitempty"`
-	Medium  string     `json:"medium"`
-	From    string     `json:"from"`
-	Vouched bool       `json:"vouched"`
-	Text    string     `json:"text"`
-	Files   []fileLink `json:"files"`
+	Address string `json:"address,omitempty"`
+	Subject string `json:"subject,omitempty"`
+	// Thread is where mail stands in its conversation.
+	Thread  *notice.Conversation `json:"thread,omitempty"`
+	Medium  string               `json:"medium"`
+	From    string               `json:"from"`
+	Vouched bool                 `json:"vouched"`
+	Text    string               `json:"text"`
+	Files   []fileLink           `json:"files"`
 }
 
 type noticeRef struct {
@@ -132,7 +134,7 @@ func (d *doors) event(a notice.Answer, e notice.Event, token string) (events.Eve
 		typ, cause = ReplyReceived, e.Key
 		data.Token, data.Notice = token, &noticeRef{Kind: e.Kind, Key: e.Key, Person: a.Person}
 	} else {
-		data.Address, data.Subject = a.Address, a.Subject
+		data.Address, data.Subject, data.Thread = a.Address, a.Subject, a.Thread
 	}
 	for i, f := range a.Files {
 		data.Files = append(data.Files, fileLink{File: f, Path: fmt.Sprintf("/v1/answers/%s/files/%d", a.ID, i)})

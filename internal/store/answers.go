@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -58,9 +59,9 @@ func (s *Store) AddressProducer(ctx context.Context, address string) (string, er
 // again changes nothing and is false.
 func (s *Store) AddAnswer(ctx context.Context, a notice.Answer) (fresh bool, err error) {
 	err = s.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO answers (id, kind, producer, medium, event_id, person, address, subject, sender, vouched, body, received_at, state, next_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
-			a.ID, string(a.Kind), a.Producer, string(a.Medium), a.EventID, a.Person, a.Address, a.Subject, a.Sender, a.Vouched, a.Text, fmtTime(a.At), string(notice.Pending), fmtTime(a.NextAt))
+		res, err := tx.ExecContext(ctx, `INSERT INTO answers (id, kind, producer, medium, event_id, person, address, subject, sender, vouched, body, thread, received_at, state, next_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+			a.ID, string(a.Kind), a.Producer, string(a.Medium), a.EventID, a.Person, a.Address, a.Subject, a.Sender, a.Vouched, a.Text, threadJSON(a.Thread), fmtTime(a.At), string(notice.Pending), fmtTime(a.NextAt))
 		if err != nil {
 			return err
 		}
@@ -69,8 +70,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
 		}
 		fresh = true
 		for i, f := range a.Files {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO answer_files (answer_id, n, name, type, size, sha256, data) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				a.ID, i, f.Name, f.Type, f.Size, f.SHA256, f.Data); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO answer_files (answer_id, n, name, type, size, sha256, quoted, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				a.ID, i, f.Name, f.Type, f.Size, f.SHA256, f.Quoted, f.Data); err != nil {
 				return err
 			}
 		}
@@ -79,7 +80,14 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
 	return fresh && err == nil, err
 }
 
-const answerColumns = `id, kind, producer, medium, event_id, person, address, subject, sender, vouched, body, received_at, state, attempts, next_at, status, last_error, sent_at`
+func threadJSON(t *notice.Conversation) string {
+	if t == nil {
+		return ""
+	}
+	return jsonOf(t)
+}
+
+const answerColumns = `id, kind, producer, medium, event_id, person, address, subject, sender, vouched, body, thread, received_at, state, attempts, next_at, status, last_error, sent_at`
 
 // Answer reads one answer, its files without their bytes.
 func (s *Store) Answer(ctx context.Context, id string) (notice.Answer, error) {
@@ -108,13 +116,18 @@ func (s *Store) answers(ctx context.Context, where string, args ...any) ([]notic
 	var out []notice.Answer
 	for rows.Next() {
 		var a notice.Answer
-		var kind, medium, at, state, next string
+		var kind, medium, thread, at, state, next string
 		var sent sql.NullString
-		if err := rows.Scan(&a.ID, &kind, &a.Producer, &medium, &a.EventID, &a.Person, &a.Address, &a.Subject, &a.Sender, &a.Vouched, &a.Text, &at, &state, &a.Attempts, &next, &a.Status, &a.LastError, &sent); err != nil {
+		if err := rows.Scan(&a.ID, &kind, &a.Producer, &medium, &a.EventID, &a.Person, &a.Address, &a.Subject, &a.Sender, &a.Vouched, &a.Text, &thread, &at, &state, &a.Attempts, &next, &a.Status, &a.LastError, &sent); err != nil {
 			return nil, err
 		}
 		a.Kind, a.Medium, a.State = notice.AnswerKind(kind), notice.Medium(medium), notice.DeliveryState(state)
 		a.At, a.NextAt, a.SentAt = parseTime(at), parseTime(next), parseTimePtr(sent)
+		if thread != "" {
+			if err := json.Unmarshal([]byte(thread), &a.Thread); err != nil {
+				return nil, fmt.Errorf("answer %s: %w", a.ID, err)
+			}
+		}
 		out = append(out, a)
 	}
 	if err := rows.Err(); err != nil {
@@ -130,7 +143,7 @@ func (s *Store) answers(ctx context.Context, where string, args ...any) ([]notic
 }
 
 func (s *Store) answerFiles(ctx context.Context, id string) ([]notice.File, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name, type, size, sha256 FROM answer_files WHERE answer_id = ? ORDER BY n`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT name, type, size, sha256, quoted FROM answer_files WHERE answer_id = ? ORDER BY n`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +151,7 @@ func (s *Store) answerFiles(ctx context.Context, id string) ([]notice.File, erro
 	var out []notice.File
 	for rows.Next() {
 		var f notice.File
-		if err := rows.Scan(&f.Name, &f.Type, &f.Size, &f.SHA256); err != nil {
+		if err := rows.Scan(&f.Name, &f.Type, &f.Size, &f.SHA256, &f.Quoted); err != nil {
 			return nil, err
 		}
 		out = append(out, f)

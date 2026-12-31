@@ -252,11 +252,18 @@ func (c *Carrier) take(ctx context.Context, it mail.Item) error {
 	if err == nil {
 		words, err = mail.Read(raw, found[0].Kind == notice.ReplyAnswer)
 	}
+	thread, files := mail.ThreadOf(it.Header), words.Files
+	if err == nil && len(thread.Answers) > 0 {
+		var said mail.Words
+		if said, err = mail.Read(raw, true); err == nil {
+			thread.Text, files = said.Text, mail.MarkQuoted(words, said)
+		}
+	}
 	for _, a := range found {
 		a.ID, a.Medium, a.Sender, a.Vouched, a.At = idOf(it.ID, a.Producer), notice.Email, from, vouched, c.Now()
 		a.Text, a.Files = words.Text, words.Files
 		if a.Kind == notice.MailAnswer {
-			a.Subject = words.Subject
+			a.Subject, a.Thread, a.Files = words.Subject, thread, files
 		}
 		why, reason := "", ""
 		switch {

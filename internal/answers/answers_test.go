@@ -205,6 +205,33 @@ func TestMailToARegisteredAddressReachesItsProductWithItsFiles(t *testing.T) {
 	}
 }
 
+func TestMailThatAnswersMailSaysWhichAndItsNewWordsAlone(t *testing.T) {
+	w := start(t)
+	if err := w.st.RegisterAddresses(t.Context(), "beacon", []string{"help@example.com"}, w.now); err != nil {
+		t.Fatal(err)
+	}
+	w.come(pass, "From: "+ada, "To: help@example.com", "Message-ID: <first@example.com>", "Subject: The printer is jammed", "", "It is on floor two.")
+	w.come(pass, "From: "+ada, "To: help@example.com", "Message-ID: <third@example.com>", "In-Reply-To: <second@example.com>", "References: <first@example.com>", " <second@example.com>", "Subject: Re: The printer is jammed",
+		"MIME-Version: 1.0", `Content-Type: multipart/related; boundary="m"`, "",
+		"--m", "Content-Type: text/html", "", `<p>It works now. <img src="cid:new"></p><blockquote type="cite"><p>It is on floor two.</p><img src="cid:old"></blockquote>`,
+		"--m", "Content-Type: image/png", "Content-Id: <new>", `Content-Disposition: inline; filename="new.png"`, "", "new",
+		"--m", "Content-Type: image/png", "Content-Id: <old>", `Content-Disposition: inline; filename="old.png"`, "", "old", "--m--", "")
+	got := w.got()
+	if len(got) != 2 {
+		t.Fatalf("%d answers; log: %s", len(got), w.log)
+	}
+	if first := got[0].Data.Thread; first == nil || first.ID != "<first@example.com>" || len(first.Answers) != 0 || first.Text != "" {
+		t.Errorf("mail that answers none: %+v", first)
+	}
+	d := got[1].Data
+	if d.Thread == nil || d.Thread.ID != "<third@example.com>" || fmt.Sprint(d.Thread.Answers) != "[<second@example.com> <first@example.com>]" || d.Thread.Text != "It works now." || !strings.Contains(d.Text, "floor two") {
+		t.Errorf("%+v, %+v", d.Thread, d)
+	}
+	if len(d.Files) != 2 || d.Files[0].Quoted || !d.Files[1].Quoted {
+		t.Errorf("files %+v", d.Files)
+	}
+}
+
 func TestMachineMailIsDroppedAndNobodyIsTold(t *testing.T) {
 	w := start(t)
 	l := w.tell("request-7")
