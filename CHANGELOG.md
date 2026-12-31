@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.14.3](https://github.com/orchard-suite/dispatch/compare/v2.14.2...v2.14.3) (2026-12-31)
+
+### Bug Fixes
+
+* **dispatch:** take mail a mailbox redirects here ([bee4655](https://github.com/orchard-suite/dispatch/commit/bee46559c91ed2d0ef5afe7d62bd9c8d937ad26f))
+
 ## [2.14.2](https://github.com/orchard-suite/dispatch/compare/v2.14.1...v2.14.2) (2026-12-31)
 
 ### Bug Fixes
