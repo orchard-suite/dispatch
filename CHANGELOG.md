@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.12.1](https://github.com/orchard-suite/dispatch/compare/v2.12.0...v2.12.1) (2026-12-31)
+
+### Bug Fixes
+
+* **dispatch:** put the people first on a phone ([8800f62](https://github.com/orchard-suite/dispatch/commit/8800f624967f8a322056febb33b35d9d531eff97))
+
 ## [2.12.0](https://github.com/orchard-suite/dispatch/compare/v2.11.1...v2.12.0) (2026-12-31)
 
 ### Features
