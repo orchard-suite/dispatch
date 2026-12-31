@@ -1,6 +1,6 @@
 module github.com/orchard-suite/dispatch
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/emersion/go-imap/v2 v2.0.0-beta.10
