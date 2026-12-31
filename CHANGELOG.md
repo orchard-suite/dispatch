@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.14.0](https://github.com/orchard-suite/dispatch/compare/v2.13.0...v2.14.0) (2026-12-31)
+
+### Features
+
+* **dispatch:** shut every port by default ([aa7eb64](https://github.com/orchard-suite/dispatch/commit/aa7eb64c4bc5b82bc557770c5d2eff2342df4755))
+
 ## [2.13.0](https://github.com/orchard-suite/dispatch/compare/v2.12.1...v2.13.0) (2026-12-31)
 
 ### Features
