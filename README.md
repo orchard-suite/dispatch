@@ -486,6 +486,13 @@ to it the same way.
   standard header on a letter, so there the marks are
   `X-Auto-Response-Suppress` and `X-Dispatch`; SMTP adds
   `Auto-Submitted`.
+- **A mailbox can redirect its mail to dispatch.** Mail a rule in an
+  Exchange mailbox sent on came to that mailbox, whichever of its
+  addresses the sender wrote to, a list, or a blind copy: `Resent-From`
+  names it. Exchange marks such mail `Auto-Submitted: auto-generated`
+  itself, and that one line does not make a person's mail a machine's.
+  Its writer is vouched for only when Exchange's own headers show the
+  mail was never outside: a rule's mail is `Internal`, whoever wrote it.
 - An answer is a row before it is handed on, and is handed on once. A
   product that is away is tried again for three days. When an answer
   cannot be handed on, its sender is told, once, and only when they were

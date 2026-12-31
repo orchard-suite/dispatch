@@ -148,14 +148,17 @@ func (m *IMAP) Vouched(h mail.Header, from string) bool {
 const exchangeAuthAs = "X-Ms-Exchange-Organization-Authas"
 
 // Vouched trusts what Exchange wrote: its own people's mail, and mail from
-// outside whose results, first in the message, pass.
+// outside whose results, first in the message, pass. A rule that sends mail
+// on is one of its own people too, so Internal on that mail says who sent it
+// on and not who wrote it: the writer is vouched for only when nothing says
+// the mail ever came in from outside.
 func (g *Graph) Vouched(h mail.Header, from string) bool {
 	as := h[exchangeAuthAs]
 	if len(as) != 1 {
 		return false
 	}
 	if strings.EqualFold(strings.TrimSpace(as[0]), "Internal") {
-		return true
+		return !sentOn(h) || neverOutside(h, from)
 	}
 	lines := h["Authentication-Results"]
 	if len(lines) == 0 {
@@ -163,4 +166,38 @@ func (g *Graph) Vouched(h mail.Header, from string) bool {
 	}
 	service, results := authResults(lines[0])
 	return service == "" && passes(results, from)
+}
+
+// sentOn says whether anything in the message says a mailbox sent it on.
+func sentOn(h mail.Header) bool {
+	return len(h["Resent-From"]) > 0 || len(h["X-Ms-Exchange-Inbox-Rules-Loop"]) > 0 || redirected(h)
+}
+
+// neverOutside says whether a message was written and sent on inside
+// Exchange. Exchange checks mail that comes in from outside and writes what
+// it found, and seals it; on its own people's mail it writes that there was
+// nothing to check. A sender can add such lines but never take one away, so
+// one line that says otherwise is enough.
+func neverOutside(h mail.Header, from string) bool {
+	for _, name := range []string{"Arc-Authentication-Results", "Arc-Seal", "Received-Spf"} {
+		if len(h[name]) > 0 {
+			return false
+		}
+	}
+	lines := h["Authentication-Results"]
+	for _, line := range lines {
+		service, results := authResults(line)
+		if service != "" || len(results) == 0 {
+			return false
+		}
+		for _, r := range results {
+			if r.value != "none" || r.method != "dkim" && r.method != "dmarc" {
+				return false
+			}
+			if of := r.props["header.from"]; of != "" && of != domainOf(from) {
+				return false
+			}
+		}
+	}
+	return len(lines) > 0
 }
