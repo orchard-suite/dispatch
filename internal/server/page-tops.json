@@ -22,7 +22,7 @@
         "starts": "severity title service state owner"
       },
       "phone": {
-        "above": 10,
+        "above": 9,
         "starts": "critical checkout is failing shop"
       },
       "owed": "ORCW-404"
@@ -63,7 +63,7 @@
         "starts": "postmortem updated by admin"
       },
       "phone": {
-        "above": 15,
+        "above": 14,
         "starts": "postmortem updated by admin"
       },
       "owed": "ORCW-404"
