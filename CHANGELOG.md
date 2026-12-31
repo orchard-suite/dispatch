@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.12.0](https://github.com/orchard-suite/dispatch/compare/v2.11.1...v2.12.0) (2026-12-31)
+
+### Features
+
+* **dispatch:** put each page's data at its top ([3224edf](https://github.com/orchard-suite/dispatch/commit/3224edfe071abc87b998c60361c1840111fdf9a9))
+
 ## [2.11.1](https://github.com/orchard-suite/dispatch/compare/v2.11.0...v2.11.1) (2026-12-31)
 
 ### Bug Fixes
