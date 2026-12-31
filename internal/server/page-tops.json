@@ -1,0 +1,217 @@
+{
+  "pages": [
+    {
+      "path": "/",
+      "for": "what needs you",
+      "at": "#queue",
+      "wide": {
+        "above": 3,
+        "starts": "now needs you nobody holds"
+      },
+      "phone": {
+        "above": 3,
+        "starts": "needs you nobody holds it"
+      }
+    },
+    {
+      "path": "/history",
+      "for": "the incidents",
+      "at": "#list .panel, #list .cols, #list table",
+      "wide": {
+        "above": 5,
+        "starts": "severity title service state owner"
+      },
+      "phone": {
+        "above": 10,
+        "starts": "critical checkout is failing shop"
+      },
+      "owed": "ORCW-404"
+    },
+    {
+      "path": "/components",
+      "for": "the components",
+      "at": "#noise",
+      "wide": {
+        "above": 2,
+        "starts": "noise every alert that fired"
+      },
+      "phone": {
+        "above": 3,
+        "starts": "noise every alert that fired"
+      }
+    },
+    {
+      "path": "/incidents/{incident}",
+      "for": "the incident",
+      "at": "#inc-summary",
+      "wide": {
+        "above": 3,
+        "starts": "summary from admin status update"
+      },
+      "phone": {
+        "above": 4,
+        "starts": "summary from admin status update"
+      },
+      "owed": "ORCW-404"
+    },
+    {
+      "path": "/incidents/{incident}/postmortem",
+      "for": "the postmortem",
+      "at": ".tabs ~ *",
+      "wide": {
+        "above": 10,
+        "starts": "postmortem updated by admin"
+      },
+      "phone": {
+        "above": 15,
+        "starts": "postmortem updated by admin"
+      },
+      "owed": "ORCW-404"
+    },
+    {
+      "path": "/settings",
+      "for": "the settings",
+      "at": "#general-list",
+      "wide": {
+        "above": 3,
+        "starts": "alerts that fire again within"
+      },
+      "phone": {
+        "above": 3,
+        "starts": "alerts that fire again within"
+      }
+    },
+    {
+      "path": "/settings/routing",
+      "for": "the routing settings",
+      "at": ".sec",
+      "wide": {
+        "above": 3,
+        "starts": "routes in order first fit"
+      },
+      "phone": {
+        "above": 3,
+        "starts": "routes in order first fit"
+      }
+    },
+    {
+      "path": "/settings/status",
+      "for": "the status settings",
+      "at": "main .panel, .sec",
+      "wide": {
+        "above": 3,
+        "starts": "the status page is titled"
+      },
+      "phone": {
+        "above": 3,
+        "starts": "the status page is titled"
+      }
+    },
+    {
+      "path": "/settings/machines",
+      "for": "the machines settings",
+      "at": ".sec",
+      "wide": {
+        "above": 3,
+        "starts": "api tokens the shared secret"
+      },
+      "phone": {
+        "above": 3,
+        "starts": "api tokens the shared secret"
+      }
+    },
+    {
+      "path": "/notifications",
+      "for": "the notices",
+      "at": ".sec",
+      "wide": {
+        "above": 3,
+        "starts": "channels add webhook no channels"
+      },
+      "phone": {
+        "above": 4,
+        "starts": "channels add webhook no channels"
+      },
+      "owed": "ORCW-404"
+    },
+    {
+      "path": "/people",
+      "for": "the people",
+      "at": ".sec",
+      "wide": {
+        "above": 3,
+        "starts": "people add person person reached"
+      },
+      "phone": {
+        "above": 3,
+        "starts": "people add person admin signed"
+      }
+    },
+    {
+      "path": "/schedules",
+      "for": "who is on call",
+      "at": ".sched, .panel",
+      "wide": {
+        "above": 2,
+        "starts": "no schedules yet without one"
+      },
+      "phone": {
+        "above": 3,
+        "starts": "no schedules yet without one"
+      }
+    },
+    {
+      "path": "/status",
+      "for": "how the services are",
+      "at": ".say",
+      "wide": {
+        "above": 2,
+        "starts": "some systems are down comet"
+      },
+      "phone": {
+        "above": 3,
+        "starts": "some systems are down comet"
+      }
+    },
+    {
+      "path": "/me",
+      "for": "your page",
+      "at": "main .cols",
+      "wide": {
+        "above": 3,
+        "starts": "what reached you newest first"
+      },
+      "phone": {
+        "above": 2,
+        "starts": "what reached you newest first"
+      }
+    },
+    {
+      "path": "/pages/1",
+      "for": "the page",
+      "at": "#ask",
+      "wide": {
+        "above": 3,
+        "starts": "nobody has this yet step"
+      },
+      "phone": {
+        "above": 3,
+        "starts": "nobody has this yet step"
+      }
+    },
+    {
+      "path": "/",
+      "on": "status",
+      "for": "how the services are",
+      "at": ".say",
+      "wide": {
+        "above": 1,
+        "starts": "all systems operational"
+      },
+      "phone": {
+        "above": 1,
+        "starts": "all systems operational"
+      }
+    }
+  ]
+}
