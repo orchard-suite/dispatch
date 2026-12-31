@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.14.2](https://github.com/orchard-suite/dispatch/compare/v2.14.1...v2.14.2) (2026-12-31)
+
+### Bug Fixes
+
+* **dispatch:** take the engine's last release ([7246203](https://github.com/orchard-suite/dispatch/commit/7246203cc26966633ae9b05c74975ce997683d17))
+
 ## [2.14.1](https://github.com/orchard-suite/dispatch/compare/v2.14.0...v2.14.1) (2026-12-31)
 
 ### Bug Fixes
