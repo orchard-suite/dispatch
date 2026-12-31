@@ -39,14 +39,26 @@ func TestFollowingTheStatusPage(t *testing.T) {
 		t.Fatalf("confirm mail %+v", list)
 	}
 	confirm, _ := url.Parse(list[0].Event.Links[0].URL)
-	if rec := h.do(h.status, httptest.NewRequest(http.MethodGet, "/confirm?"+confirm.RawQuery, nil)); !strings.Contains(rec.Body.String(), "Confirmed") {
+	if rec := h.do(h.status, httptest.NewRequest(http.MethodGet, "/confirm?"+confirm.RawQuery, nil)); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Send me updates") {
+		t.Errorf("the link shows a button %d %s", rec.Code, rec.Body.String())
+	}
+	if f, _ := h.desk.Store.Followers(ctx); len(f) != 0 {
+		t.Error("opening the link confirmed it")
+	}
+	if rec := h.do(h.status, form("/confirm", confirm.Query())); !strings.Contains(rec.Body.String(), "Confirmed") {
 		t.Errorf("confirm %s", rec.Body.String())
 	}
 	if rec := h.do(h.status, httptest.NewRequest(http.MethodGet, "/unsubscribe?token=nope", nil)); rec.Code != 404 {
 		t.Errorf("a made-up token: %d", rec.Code)
 	}
 	token := confirm.Query().Get("token")
-	if rec := h.do(h.status, httptest.NewRequest(http.MethodGet, "/unsubscribe?token="+token, nil)); !strings.Contains(rec.Body.String(), "Stopped") {
+	if rec := h.do(h.status, httptest.NewRequest(http.MethodGet, "/unsubscribe?token="+token, nil)); !strings.Contains(rec.Body.String(), "Stop them") {
+		t.Errorf("the link shows a button %s", rec.Body.String())
+	}
+	if f, _ := h.desk.Store.Followers(ctx); len(f) != 1 {
+		t.Error("opening the link stopped the emails")
+	}
+	if rec := h.do(h.status, form("/unsubscribe", url.Values{"token": {token}})); !strings.Contains(rec.Body.String(), "Stopped") {
 		t.Errorf("unsubscribe %s", rec.Body.String())
 	}
 }

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/orchard-suite/platformkit/v3/telemetry"
+	"github.com/orchard-suite/platformkit/v3/guard"
 
 	"github.com/orchard-suite/dispatch/internal/alertmanager"
 	"github.com/orchard-suite/dispatch/internal/desk"
@@ -19,16 +19,26 @@ import (
 	"github.com/orchard-suite/dispatch/internal/store"
 )
 
-// API is the machine port. Every route but /healthz needs a token.
-func (s *Server) API() http.Handler {
-	mux := http.NewServeMux()
+// API is the machine port. Every route needs a token but those it names:
+// /healthz, and the doors whose caller proves who it is some other way.
+func (s *Server) API() *guard.Port {
+	mux := guard.NewMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("ok\n"))
 	})
 	for _, rt := range s.apiRoutes() {
 		mux.Handle(rt.pattern, rt.handler)
 	}
-	return telemetry.Handler(mux, "api")
+	return s.port(mux, guard.Config{Kind: guard.Machines, Refuse: func(w http.ResponseWriter, _ *http.Request, status int, message string) {
+		writeError(w, status, message)
+	},
+		Public: []guard.Door{
+			{Pattern: "GET /healthz", Why: "Liveness; it says ok and nothing else."},
+			{Pattern: "POST /v2/enqueue", Why: "PagerDuty's protocol carries the key in the body.", Keyed: true},
+			{Pattern: "GET /v1/calendar/{secret}", Why: "A calendar app sends no token, so the link carries its own secret.", Keyed: true},
+			{Pattern: "POST /api/messages", Why: "Microsoft's bot service signs each message.", Keyed: true},
+			{Pattern: "POST /api/discord", Why: "Discord signs each interaction.", Keyed: true},
+		}})
 }
 
 // apiRoute is one route of the machine port's API: a ServeMux pattern and
@@ -58,7 +68,7 @@ func (s *Server) apiRoutes() []apiRoute {
 		{"PUT /v1/kinds", s.token(s.apiKinds)},
 		{"PUT /v1/addresses", s.token(s.apiAddresses)},
 		{"GET /v1/answers/{id}/files/{n}", s.token(s.apiAnswerFile)},
-		{"POST /v1/sms", s.token(s.apiSMS)},
+		{"POST /v1/sms", s.tokenFor(store.ForTexts, s.apiSMS)},
 		{"POST /v2/enqueue", http.HandlerFunc(s.apiPagerDuty)},
 		{"POST /v1/heartbeats/{name}", s.token(s.apiBeat)},
 		{"POST /v1/changes", s.token(s.apiAddChange)},
@@ -68,8 +78,8 @@ func (s *Server) apiRoutes() []apiRoute {
 		{"POST /v1/schedules/{slug}/overrides", s.token(s.apiCover)},
 		{"GET /v1/calendar/{secret}", http.HandlerFunc(s.apiCalendar)},
 		{"POST /mcp", s.token(s.apiMCP())},
-		{"GET /v1/config", s.token(s.apiExport)},
-		{"PUT /v1/config", s.token(s.apiApply)},
+		{"GET /v1/config", s.tokenFor(store.ForRouting, s.apiExport)},
+		{"PUT /v1/config", s.tokenFor(store.ForRouting, s.apiApply)},
 		{"POST /api/messages", http.HandlerFunc(s.apiBot)},
 		{"POST /api/discord", http.HandlerFunc(s.apiDiscord)},
 	}
@@ -111,8 +121,13 @@ type caller string
 type tokenHandler func(http.ResponseWriter, *http.Request, caller)
 
 // token admits a request carrying the shared secret or a live issued
-// token, and nothing else. Both branches are logged.
-func (s *Server) token(next tokenHandler) http.Handler {
+// token, and nothing else. A token made for one door is refused at every
+// other. Both branches are logged.
+func (s *Server) token(next tokenHandler) http.Handler { return s.tokenFor(store.ForProduct, next) }
+
+// tokenFor admits only a token made for purpose: the shared secret and a
+// person's token are each a product's.
+func (s *Server) tokenFor(purpose store.Purpose, next tokenHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		secret = strings.TrimSpace(secret)
@@ -122,14 +137,30 @@ func (s *Server) token(next tokenHandler) http.Handler {
 			return
 		}
 		if s.cfg.AlertmanagerToken != "" && subtle.ConstantTimeCompare([]byte(secret), []byte(s.cfg.AlertmanagerToken)) == 1 {
+			if purpose != store.ForProduct {
+				s.wrongDoor(w, r, "shared", store.ForProduct, purpose)
+				return
+			}
 			s.logRequest(r.Context(), slog.LevelDebug, "api admitted", r, "token", "shared")
 			next(w, r.WithContext(context.WithValue(r.Context(), sharedKey{}, true)), "alertmanager")
 			return
 		}
-		tok, ok := s.store.VerifyToken(r.Context(), secret)
-		if !ok {
+		tok, err := s.store.VerifyToken(r.Context(), secret)
+		switch {
+		case errors.Is(err, store.ErrLapsed):
+			s.logRequest(r.Context(), slog.LevelWarn, "api refused: the token's person has not been on the desk", r)
+			writeError(w, http.StatusUnauthorized, "this token's person has not been on the desk for 30 days, or no longer holds a role there; once they open the desk it works again")
+			return
+		case errors.Is(err, store.ErrNotFound):
 			s.logRequest(r.Context(), slog.LevelWarn, "api refused: unknown token", r)
 			writeError(w, http.StatusUnauthorized, "this token is not valid")
+			return
+		case err != nil:
+			s.logRequest(r.Context(), slog.LevelError, "token not read", r, "error", err)
+			writeError(w, http.StatusInternalServerError, "the token could not be checked")
+			return
+		case tok.Purpose != purpose:
+			s.wrongDoor(w, r, tok.Name, tok.Purpose, purpose)
 			return
 		}
 		s.logRequest(r.Context(), slog.LevelDebug, "api admitted", r, "token", tok.Name, "personal", tok.Person != "")
@@ -138,6 +169,16 @@ func (s *Server) token(next tokenHandler) http.Handler {
 		}
 		next(w, r, caller(tok.Name))
 	})
+}
+
+// wrongDoor refuses a known token at a door it was not made for.
+func (s *Server) wrongDoor(w http.ResponseWriter, r *http.Request, name string, has, needs store.Purpose) {
+	s.logRequest(r.Context(), slog.LevelWarn, "api refused: a token made for another door", r, "token", name, "for", string(has), "needs", string(needs))
+	if needs == store.ForProduct {
+		writeError(w, http.StatusForbidden, "this token opens one other door only; use a product's token from Settings, Machines")
+		return
+	}
+	writeError(w, http.StatusForbidden, "this door needs a token made for "+string(needs)+"; an admin makes one in Settings, Machines")
 }
 
 func (s *Server) apiAlertmanager(w http.ResponseWriter, r *http.Request, by caller) {
@@ -290,11 +331,7 @@ func (s *Server) apiNote(w http.ResponseWriter, r *http.Request, by caller) {
 		writeError(w, http.StatusBadRequest, "the body must be JSON with text")
 		return
 	}
-	actor := string(by)
-	if strings.TrimSpace(body.Actor) != "" {
-		actor = strings.TrimSpace(body.Actor)
-	}
-	inc, err := s.desk.Note(r.Context(), id, body.Text, body.Public, actor)
+	inc, err := s.desk.Note(r.Context(), id, body.Text, body.Public, actor(r, by, body.Actor).Name())
 	if s.failed(w, r, err, "note") {
 		return
 	}
@@ -318,6 +355,24 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
+// knownPeople holds a person's token to the people on People. A product
+// may tell anyone it knows; a person's agent may not make the desk write to
+// strangers.
+func (s *Server) knownPeople(ctx context.Context, to []notice.Target) error {
+	if p, _ := ctx.Value(personKey{}).(string); p == "" {
+		return nil
+	}
+	for _, t := range to {
+		if t.Person == "" {
+			continue
+		}
+		if _, err := s.store.Person(ctx, strings.ToLower(t.Person)); err != nil {
+			return errors.New("a personal token tells only people on the desk's People page")
+		}
+	}
+	return nil
+}
+
 // apiEvent takes one event from any product and queues it for every
 // channel a subscription sends it to. The producer is the token's name,
 // whatever the body says, so one product cannot speak as another.
@@ -333,6 +388,16 @@ func (s *Server) apiEvent(w http.ResponseWriter, r *http.Request, by caller) {
 		return
 	}
 	e.ID, e.Producer = 0, string(by)
+	if !issued(r) && e.Page != "" {
+		s.logRequest(r.Context(), slog.LevelWarn, "event refused: a page from no product", r, "producer", string(by))
+		writeError(w, http.StatusForbidden, "only a product's own token sends a page; send text or a brief")
+		return
+	}
+	if err := s.knownPeople(r.Context(), e.To); err != nil {
+		s.logRequest(r.Context(), slog.LevelWarn, "event refused: to somebody not on People", r, "producer", string(by))
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
 	got, err := box.Accept(r.Context(), e)
 	if errors.Is(err, notice.ErrInvalid) {
 		s.logRequest(r.Context(), slog.LevelWarn, "event refused", r, "producer", string(by), "error", err)

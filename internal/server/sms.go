@@ -18,8 +18,8 @@ func (s *Server) UseSMS(c *sms.Client) { s.sms = c }
 
 // apiSMS is Event Grid's door for the SMS number: a subscription's
 // validation, texts people send, and delivery reports. Event Grid carries
-// an issued token as a static Authorization header, so the token check
-// stands as on every route.
+// a token made for texts as a static Authorization header. A text acts as
+// the person whose number it names, so no other token opens this door.
 func (s *Server) apiSMS(w http.ResponseWriter, r *http.Request, by caller) {
 	events, err := sms.ParseGrid(http.MaxBytesReader(w, r.Body, sms.MaxBody))
 	if err != nil {

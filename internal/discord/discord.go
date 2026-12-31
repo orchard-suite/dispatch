@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -52,10 +53,18 @@ func New(token, publicKey string) (*Bot, error) {
 // UseAPI points the bot at another API, for a test's own server.
 func (b *Bot) UseAPI(url string, c *http.Client) { b.api, b.client = strings.TrimRight(url, "/"), c }
 
-// Verify checks Discord's Ed25519 signature over the timestamp and body.
-func (b *Bot) Verify(signature, timestamp string, body []byte) bool {
+// signedFor is how far a signed request's own time may be from now.
+const signedFor = 5 * time.Minute
+
+// Verify checks Discord's Ed25519 signature over the timestamp and body,
+// and that it was signed just now: an old request sent again is refused.
+func (b *Bot) Verify(signature, timestamp string, body []byte, now time.Time) bool {
 	sig, err := hex.DecodeString(signature)
 	if err != nil || len(sig) != ed25519.SignatureSize || timestamp == "" {
+		return false
+	}
+	at, err := strconv.ParseInt(timestamp, 10, 64)
+	if err != nil || now.Sub(time.Unix(at, 0)).Abs() > signedFor {
 		return false
 	}
 	return ed25519.Verify(b.key, append([]byte(timestamp), body...), sig)

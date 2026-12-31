@@ -12,7 +12,12 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
 
 - `cmd/dispatch` is the server. One Go module, one static binary, one
   SQLite file (`modernc.org/sqlite`, WAL) under `DATA_DIR`.
-- `internal/server` answers on three ports, one per kind of caller:
+- `internal/server` answers on three ports, one per kind of caller. Each is
+  a platformkit `guard.Port`, shut by default: a new route is refused to
+  whoever does not say who they are until its port lists it as a public
+  door with why, and `TestEveryPortIsShut` walks them all. A door that
+  reads a key from a body or a path calls `guard.UnknownKey` when nobody
+  was given it:
   - `Session` (8080): the desk. Trusts the front door's `X-Forwarded-Email`
     and `X-Forwarded-Groups` headers, so only Traefik may reach it.
   - `API` (8081): `/v1/alertmanager`, `/v1/azuremonitor`, `/v1/incidents`,
@@ -168,7 +173,8 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
 - `internal/sms` texts through Azure Communication Services and reads
   Event Grid's posts back: texts people send (`ACK`, `ESC`) and delivery
   reports, tagged with the message's id. `internal/server/sms.go` is
-  `POST /v1/sms`, behind an issued token Event Grid sends as a header.
+  `POST /v1/sms`, behind a token made for texts, since a text acts as
+  whoever's number it names.
 - `internal/discord` is the Discord bot: direct messages and channel
   posts with page buttons, a channel's plain webhook, and the Ed25519
   check on every interaction. `internal/server/discord.go` is
@@ -256,7 +262,15 @@ https://github.com/orchard-suite/hedge/blob/main/docs/fixtures.md.
   Keep machine resolution to those two rules, and have each write why on
   the timeline.
 - The status port's only writes are follow, confirm, and unsubscribe;
-  following mails a confirm link and nothing more until it is used.
+  following mails a confirm link and nothing more until it is used, once a
+  day to an address and at most `FollowsAnHour` in all. A link in a mail
+  shows a button and changes nothing by itself: mail servers open links.
+- A token has a purpose (`store.Purpose`): what products use, or one door
+  alone. `tokenFor` is the one check. A door that changes who is told, or
+  that acts as a person by what the body says, takes a purpose of its own.
+  A personal token acts through `actor`, never a name from the body, and
+  `VerifyToken` holds it to its person: on People, and on the desk within
+  `PersonTokenLife`.
 - The status page shows only what the settings and the incident's own
   `public` flags allow: named components, public titles, public notes.
   No owner, no label, no service key, no internal note. The redaction test

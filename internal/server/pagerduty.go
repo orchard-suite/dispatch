@@ -7,8 +7,11 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/orchard-suite/platformkit/v3/guard"
+
 	"github.com/orchard-suite/dispatch/internal/alertmanager"
 	"github.com/orchard-suite/dispatch/internal/pagerduty"
+	"github.com/orchard-suite/dispatch/internal/store"
 )
 
 // apiPagerDuty is PagerDuty's Events API v2, so anything that pages
@@ -28,8 +31,9 @@ func (s *Server) apiPagerDuty(w http.ResponseWriter, r *http.Request) {
 	case s.cfg.AlertmanagerToken != "" && subtle.ConstantTimeCompare([]byte(e.RoutingKey), []byte(s.cfg.AlertmanagerToken)) == 1:
 		by = "alertmanager"
 	default:
-		tok, ok := s.store.VerifyToken(r.Context(), e.RoutingKey)
-		if !ok {
+		tok, err := s.store.VerifyToken(r.Context(), e.RoutingKey)
+		if err != nil || tok.Purpose != store.ForProduct {
+			guard.UnknownKey(r, e.RoutingKey)
 			s.logRequest(r.Context(), slog.LevelWarn, "api refused: unknown routing key", r)
 			writeJSON(w, http.StatusBadRequest, pagerduty.Invalid(errInvalidKey))
 			return

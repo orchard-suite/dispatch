@@ -12,6 +12,7 @@ import (
 
 	"github.com/orchard-suite/dispatch/internal/notice"
 	"github.com/orchard-suite/dispatch/internal/sms"
+	"github.com/orchard-suite/dispatch/internal/store"
 )
 
 // smsSent records texts instead of sending them.
@@ -38,8 +39,9 @@ func TestTextsAnswerPagesAndReportsAreKept(t *testing.T) {
 	if len(sent.to) != 1 || !strings.HasPrefix(sent.to[0], "+15555550100:") {
 		t.Fatalf("texted %v", sent.to)
 	}
+	_, texts, _ := h.desk.Store.MintTokenFor(ctx, "event-grid", admin, store.ForTexts)
 	grid := func(body string) *httptest.ResponseRecorder {
-		return h.do(h.api, bearer(httptest.NewRequest(http.MethodPost, "/v1/sms", strings.NewReader(body)), shared))
+		return h.do(h.api, bearer(httptest.NewRequest(http.MethodPost, "/v1/sms", strings.NewReader(body)), texts))
 	}
 	rec := grid(`[{"id":"v","eventType":"Microsoft.EventGrid.SubscriptionValidationEvent","data":{"validationCode":"code-1"}}]`)
 	var v map[string]string

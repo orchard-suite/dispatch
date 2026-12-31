@@ -3,6 +3,8 @@ package server
 import (
 	"embed"
 	"net/http"
+
+	"github.com/orchard-suite/platformkit/v3/guard"
 )
 
 // A Home Screen or a desktop install fetches the icon and the manifest a
@@ -20,8 +22,10 @@ var installFiles = map[string]string{
 	"/manifest.webmanifest": "application/manifest+json",
 }
 
-// serveInstall adds the install files to mux, outside any gate.
-func serveInstall(mux *http.ServeMux) {
+// serveInstall adds the install files to mux, outside any gate, and names
+// their doors.
+func serveInstall(mux *guard.Mux) []guard.Door {
+	var doors []guard.Door
 	for path, kind := range installFiles {
 		body, err := installFS.ReadFile("install" + path)
 		if err != nil {
@@ -32,5 +36,7 @@ func serveInstall(mux *http.ServeMux) {
 			w.Header().Set("Cache-Control", "public, max-age=86400")
 			w.Write(body)
 		})
+		doors = append(doors, guard.Door{Pattern: "GET " + path, Why: "A phone installing the app asks for its icons and manifest with no session."})
 	}
+	return doors
 }

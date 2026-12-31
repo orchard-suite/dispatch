@@ -173,8 +173,8 @@ func TestDiscordTakesATypedAnswerAsItsPerson(t *testing.T) {
 	}
 	press := func(body string) string {
 		req := httptest.NewRequest(http.MethodPost, "/api/discord", strings.NewReader(body))
-		req.Header.Set(discord.SignatureHeader, hex.EncodeToString(ed25519.Sign(priv, append([]byte("1700000000"), body...))))
-		req.Header.Set(discord.TimestampHeader, "1700000000")
+		req.Header.Set(discord.SignatureHeader, hex.EncodeToString(ed25519.Sign(priv, append([]byte(signedAt), body...))))
+		req.Header.Set(discord.TimestampHeader, signedAt)
 		return h.do(h.api, req).Body.String()
 	}
 	const me, stranger = `"user":{"id":"123456789012345678"}`, `"user":{"id":"555555555555555555"}`

@@ -179,7 +179,7 @@ func ruleCounts(labels []map[string]string, rules []incident.Rule) []int {
 var savedSay = map[string]string{
 	"routes": "Routes saved.", "rules": "Mapping rules saved.", "components": "Public components saved.",
 	"templates": "Templates saved.", "general": "Settings saved.", "status": "Status page saved.",
-	"window": "Window saved.", "heartbeat": "Heartbeat saved.", "token": "Token revoked.",
+	"window": "Window saved.", "heartbeat": "Heartbeat saved.", "token": "Token revoked.", "purpose": "Token changed.",
 }
 
 func (s *Server) pageSettings(w http.ResponseWriter, r *http.Request) {
@@ -363,13 +363,38 @@ func (s *Server) formMintToken(w http.ResponseWriter, r *http.Request) {
 		s.renderSettings(w, r, http.StatusBadRequest, placeMachines, []string{"a token needs a name"}, "", "")
 		return
 	}
-	tok, secret, err := s.store.MintToken(r.Context(), name, door.From(r.Context()).Email)
+	purpose := store.Purpose(r.FormValue("purpose"))
+	if !store.ValidPurpose(purpose) {
+		s.renderSettings(w, r, http.StatusBadRequest, placeMachines, []string{"a token opens what products use, the routing, or the texts door"}, "", "")
+		return
+	}
+	tok, secret, err := s.store.MintTokenFor(r.Context(), name, door.From(r.Context()).Email, purpose)
 	if s.pageFailed(w, r, err, "Tokens") {
 		return
 	}
 	s.logRequest(r.Context(), slog.LevelInfo, "token minted", r, "token", tok.Name, "by", door.From(r.Context()).Email)
 	s.decideAdmin(r, "token.issue", "token", tok.Name, tok.Name)
 	s.renderSettings(w, r, http.StatusOK, placeMachines, nil, secret, tok.Name)
+}
+
+// formTokenPurpose changes what a product's token opens.
+func (s *Server) formTokenPurpose(w http.ResponseWriter, r *http.Request) {
+	id, purpose := r.PathValue("id"), store.Purpose(r.FormValue("purpose"))
+	if !store.ValidPurpose(purpose) {
+		s.message(w, r, http.StatusBadRequest, "Tokens", "A token opens what products use, the routing, or the texts door.")
+		return
+	}
+	err := s.store.SetPurpose(r.Context(), id, purpose)
+	if errors.Is(err, store.ErrNotFound) {
+		s.message(w, r, http.StatusNotFound, "Tokens", "There is no such token, or it acts as a person.")
+		return
+	}
+	if s.pageFailed(w, r, err, "Tokens") {
+		return
+	}
+	s.logRequest(r.Context(), slog.LevelInfo, "token opens another door", r, "token", id, "for", string(purpose), "by", door.From(r.Context()).Email)
+	s.decideAdmin(r, "token.purpose", "token", id, string(purpose))
+	http.Redirect(w, r, "/settings/machines?saved=purpose", http.StatusSeeOther)
 }
 
 func (s *Server) formRevokeToken(w http.ResponseWriter, r *http.Request) {

@@ -421,6 +421,16 @@ CREATE TABLE inboxes (
 	// of its files only its quoted words showed.
 	`ALTER TABLE answers ADD COLUMN thread TEXT NOT NULL DEFAULT '';
 ALTER TABLE answer_files ADD COLUMN quoted INTEGER NOT NULL DEFAULT 0;`,
+	// 18: the one door a token opens, when it was made for one; when a
+	// person was last on the desk, which their own tokens live by; and when
+	// a follower was last mailed a link to confirm.
+	`ALTER TABLE tokens ADD COLUMN purpose TEXT NOT NULL DEFAULT '';
+UPDATE tokens SET purpose = 'texts' WHERE name = 'event-grid';
+ALTER TABLE people ADD COLUMN seen_at TEXT NOT NULL DEFAULT '';
+UPDATE people SET seen_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now');
+DELETE FROM tokens WHERE person <> '' AND person NOT IN (SELECT email FROM people);
+ALTER TABLE status_subscribers ADD COLUMN asked_at TEXT NOT NULL DEFAULT '';
+UPDATE status_subscribers SET asked_at = created_at;`,
 }
 
 // upgrade runs the upgrades this database has not had, each in its own
@@ -450,9 +460,18 @@ func (s *Store) upgrade() error {
 	return nil
 }
 
-// LearnPerson keeps someone who signed in to the desk, once.
+// LearnPerson keeps someone who signed in to the desk, and when they were
+// last on it.
 func (s *Store) LearnPerson(ctx context.Context, email string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO people (email, learned, created_at) VALUES (?, 1, ?) ON CONFLICT (email) DO NOTHING`, email, fmtTime(at))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO people (email, learned, created_at, seen_at) VALUES (?, 1, ?, ?)
+ON CONFLICT (email) DO UPDATE SET seen_at = excluded.seen_at`, email, fmtTime(at), fmtTime(at))
+	return err
+}
+
+// LeftDesk notes that a person who signed in no longer holds a desk role,
+// so the tokens that act as them open nothing until they hold one again.
+func (s *Store) LeftDesk(ctx context.Context, email string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE people SET seen_at = '' WHERE email = ?`, email)
 	return err
 }
 
@@ -489,8 +508,14 @@ func (s *Store) SetTeamsID(ctx context.Context, email, id string) error {
 	return err
 }
 
+// DeletePerson removes a person and every token that acts as them.
 func (s *Store) DeletePerson(ctx context.Context, email string) error {
-	return s.affected(s.db.ExecContext(ctx, `DELETE FROM people WHERE email = ?`, email))
+	return s.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tokens WHERE person = ?`, email); err != nil {
+			return err
+		}
+		return s.affected(tx.ExecContext(ctx, `DELETE FROM people WHERE email = ?`, email))
+	})
 }
 
 const personColumns = `email, name, phone, sms_consent_at, discord_id, rules, quiet, teams_id, learned, created_at`

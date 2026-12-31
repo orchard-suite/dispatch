@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/orchard-suite/platformkit/v3/door"
+	"github.com/orchard-suite/platformkit/v3/guard"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/orchard-suite/dispatch/internal/annals"
 	"github.com/orchard-suite/dispatch/internal/notice"
@@ -524,9 +527,12 @@ type shiftLine struct {
 // is checked against the hash kept for one person, and the feed holds
 // only that person's shifts.
 func (s *Server) apiCalendar(w http.ResponseWriter, r *http.Request) {
+	// The path is the credential, so the trace names the route alone.
+	trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("url.path", "/v1/calendar/"))
 	secret := strings.TrimSuffix(r.PathValue("secret"), ".ics")
 	email, err := s.store.CalendarOwner(r.Context(), secret)
 	if err != nil {
+		guard.UnknownKey(r, secret)
 		s.logRequest(r.Context(), slog.LevelWarn, "calendar refused: unknown link", r)
 		writeError(w, http.StatusNotFound, "no such calendar")
 		return
@@ -587,7 +593,7 @@ func (s *Server) apiCover(w http.ResponseWriter, r *http.Request, by caller) {
 		writeError(w, http.StatusBadRequest, "the body must be JSON with person, from, and to")
 		return
 	}
-	o.ID, o.By = 0, string(by)
+	o.ID, o.By = 0, actor(r, by, "").Name()
 	o, err := s.desk.Cover(r.Context(), r.PathValue("slug"), o)
 	switch {
 	case errors.Is(err, notice.ErrInvalid):

@@ -79,31 +79,62 @@ SELECT ?, fingerprint, alertname, status, labels, annotations, starts_at, ends_a
 }
 
 // Subscribe adds an address to the status page's followers, unconfirmed,
-// and answers its token; an address already there keeps its token.
-func (s *Store) Subscribe(ctx context.Context, email string, at time.Time) (string, bool, error) {
-	var token string
-	var confirmed bool
-	err := s.db.QueryRowContext(ctx, `SELECT token, confirmed FROM status_subscribers WHERE email = ?`, email).Scan(&token, &confirmed)
-	if err == nil {
-		return token, confirmed, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+// and answers its token and whether to mail it a link to confirm. An
+// address is mailed at most once a day and the page mails at most
+// FollowsAnHour in an hour, so nobody can use it to fill a mailbox. One
+// never confirmed is forgotten after a week.
+func (s *Store) Subscribe(ctx context.Context, email string, at time.Time) (token string, send bool, err error) {
+	err = s.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM status_subscribers WHERE confirmed = 0 AND asked_at < ?`, fmtTime(at.Add(-7*24*time.Hour))); err != nil {
+			return err
+		}
+		var confirmed bool
+		var asked string
+		err := tx.QueryRowContext(ctx, `SELECT token, confirmed, asked_at FROM status_subscribers WHERE email = ?`, email).Scan(&token, &confirmed, &asked)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		known := err == nil
+		if known && (confirmed || at.Sub(parseTime(asked)) < 24*time.Hour) {
+			return nil
+		}
+		var hour, followers int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE asked_at > ?), count(*) FILTER (WHERE confirmed = 1) FROM status_subscribers`, fmtTime(at.Add(-time.Hour))).Scan(&hour, &followers); err != nil {
+			return err
+		}
+		if hour >= FollowsAnHour || followers >= 5000 {
+			return ErrTooManyFollows
+		}
+		send = true
+		if known {
+			_, err := tx.ExecContext(ctx, `UPDATE status_subscribers SET asked_at = ? WHERE email = ?`, fmtTime(at), email)
+			return err
+		}
+		b := make([]byte, 20)
+		if _, err := rand.Read(b); err != nil {
+			return err
+		}
+		token = hex.EncodeToString(b)
+		_, err = tx.ExecContext(ctx, `INSERT INTO status_subscribers (email, token, created_at, asked_at) VALUES (?, ?, ?, ?)`, email, token, fmtTime(at), fmtTime(at))
+		return err
+	})
+	if err != nil {
 		return "", false, err
 	}
+	return token, send, nil
+}
+
+// FollowsAnHour is how many links to confirm the status page mails in an hour.
+const FollowsAnHour = 60
+
+// ErrTooManyFollows is the status page asked to mail more than it does.
+var ErrTooManyFollows = errors.New("the status page mails no more links to confirm for now")
+
+// Following says whether token is a follower's.
+func (s *Store) Following(ctx context.Context, token string) (bool, error) {
 	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM status_subscribers`).Scan(&n); err != nil {
-		return "", false, err
-	}
-	if n >= 5000 {
-		return "", false, errors.New("the status page has as many followers as it takes")
-	}
-	b := make([]byte, 20)
-	if _, err := rand.Read(b); err != nil {
-		return "", false, err
-	}
-	token = hex.EncodeToString(b)
-	_, err = s.db.ExecContext(ctx, `INSERT INTO status_subscribers (email, token, created_at) VALUES (?, ?, ?)`, email, token, fmtTime(at))
-	return token, false, err
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM status_subscribers WHERE token = ?`, token).Scan(&n)
+	return n > 0, err
 }
 
 // Confirm confirms the follower a token names and says their address.

@@ -1,5 +1,8 @@
 {{define "title"}}{{if eq .Place "routing"}}Routes{{else if eq .Place "status"}}Status settings{{else if eq .Place "machines"}}Machines{{else}}General settings{{end}} · dispatch{{end}}
 {{define "style"}}
+form.opens { margin:0; }
+form.opens select { width:auto; min-height:30px; margin:-4px 0; padding:0 8px; font-family:inherit; font-size:13px; }
+@media (max-width:720px) { #tokens-table td.opens { flex:1 1 100%; } form.opens select { min-height:44px; margin:0; } }
 .cfg { list-style:none; margin:0; padding:0; }
 .cfg > li { display:grid; grid-template-columns:30px minmax(0, 1fr) auto auto; gap:6px 14px; align-items:start; padding:10px 14px; }
 .cfg > li + li { border-top:1px solid var(--line); }
@@ -136,6 +139,7 @@ details.new[open] > summary:hover { background:transparent; }
 </div>
 {{end}}
 
+{{define "purposes"}}<option value=""{{if eq (print .) ""}} selected{{end}}>What products use</option><option value="routing"{{if eq (print .) "routing"}} selected{{end}}>Only the routing file</option><option value="texts"{{if eq (print .) "texts"}} selected{{end}}>Only the texts door</option>{{end}}
 {{define "content"}}
 <main class="page">
   <div class="crumbs"><span>Settings</span></div>
@@ -384,11 +388,12 @@ details.new[open] > summary:hover { background:transparent; }
       <div id="tokens-list" data-live>
       {{if .Tokens}}
       <table class="tbl stack" id="tokens-table">
-        <thead><tr><th data-sort>Name</th><th data-sort>Made by</th><th data-sort>Made</th><th data-sort>Last used</th><th></th></tr></thead>
+        <thead><tr><th data-sort>Name</th><th data-sort>Opens</th><th data-sort>Made by</th><th data-sort>Made</th><th data-sort>Last used</th><th></th></tr></thead>
         <tbody>
         {{range .Tokens}}
           <tr>
             <td class="main"><b>{{named .Name}}</b>{{if .Person}}<div class="meta"><span>acts as {{who .Person}}</span></div>{{end}}</td>
+            <td data-v="{{.Purpose}}" class="opens">{{if .Person}}<span class="dim">what they may do</span>{{else}}<form method="post" action="/tokens/{{.ID}}/purpose" class="opens" data-event="token.purpose"><select name="purpose" aria-label="What {{named .Name}} opens" onchange="this.form.requestSubmit()">{{template "purposes" .Purpose}}</select><noscript><button type="submit" class="sm quiet">Save</button></noscript></form>{{end}}</td>
             <td><span class="meta"><span class="who"><span class="av">{{initials .CreatedBy}}</span>{{who .CreatedBy}}</span></span></td>
             <td data-v="{{iso .CreatedAt}}" data-l="made" class="dim">{{ago .CreatedAt}} ago</td>
             <td data-v="{{isop .LastUsedAt}}" data-l="used" class="dim">{{if .LastUsedAt}}{{ago .LastUsedAt.UTC}} ago{{else}}never{{end}}</td>
@@ -401,7 +406,7 @@ details.new[open] > summary:hover { background:transparent; }
       </div>
       <ol class="cfg"><li class="add plain"><details class="new"><summary data-cmd="New token" data-group="Settings"><svg class="i"><use href="#i-plus"/></svg>New token</summary>
         <form method="post" action="/tokens" class="ed" data-event="token.mint" data-reload>
-        <label class="ph"><span class="word"><span class="d">A token for</span><span class="p">What will use it</span></span><input type="text" class="w-v" name="name" required maxlength="60" placeholder="alertmanager"></label><span class="go"><button type="submit" class="primary sm">Make a token</button></span>
+        <label class="ph"><span class="word"><span class="d">A token for</span><span class="p">What will use it</span></span><input type="text" class="w-v" name="name" required maxlength="60" placeholder="alertmanager"></label><label class="ph"><span class="word"><span class="d">that opens</span><span class="p">What it opens</span></span><select name="purpose">{{template "purposes" ""}}</select></label><span class="go"><button type="submit" class="primary sm">Make a token</button></span>
       </form>
       </details></li></ol>
     </div>

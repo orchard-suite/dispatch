@@ -381,6 +381,9 @@ func (s *Server) mcpReads(server *mcp.Server) {
 				}
 				e.To = append(e.To, target)
 			}
+			if err := s.knownPeople(ctx, e.To); err != nil {
+				return nil, nil, err
+			}
 			got, err := box.Accept(ctx, e)
 			if err != nil {
 				return nil, nil, err

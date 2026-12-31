@@ -249,7 +249,9 @@ features:
     - GET /status.json
     - POST /follow
     - GET /confirm
+    - POST /confirm
     - GET /unsubscribe
+    - POST /unsubscribe
     - POST /incidents/{id}/public
     - POST /settings/lists/components
     - POST /settings/lists/templates
@@ -267,7 +269,7 @@ features:
   domain: desk
   status: released
   surfaces:
-    api: [POST /tokens, "POST /tokens/{id}/revoke"]
+    api: [POST /tokens, "POST /tokens/{id}/purpose", "POST /tokens/{id}/revoke"]
     pages: [/settings/machines]
 - id: agents
   title: Agent access

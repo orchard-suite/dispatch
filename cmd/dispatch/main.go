@@ -77,6 +77,7 @@ func run(log *slog.Logger) error {
 		FaroURL:           os.Getenv("FARO_URL"),
 		FaroKey:           os.Getenv("FARO_API_KEY"),
 		Version:           version,
+		AddressHeader:     os.Getenv("CLIENT_ADDRESS_HEADER"),
 		SMSSenderName:     os.Getenv("SMS_SENDER_NAME"),
 		SMSPolicyURL:      os.Getenv("SMS_POLICY_URL"),
 	}
@@ -303,14 +304,14 @@ func run(log *slog.Logger) error {
 		name, addr string
 		handler    http.Handler
 	}{
-		{"session", env("SESSION_ADDR", ":8080"), srv.Session()},
-		{"api", env("API_ADDR", ":8081"), srv.API()},
+		{"session", env("SESSION_ADDR", ":8080"), telemetry.Handler(srv.Session(), "session")},
+		{"api", env("API_ADDR", ":8081"), telemetry.Handler(srv.API(), "api")},
 	}
 	if addr := os.Getenv("STATUS_ADDR"); addr != "" {
 		listeners = append(listeners, struct {
 			name, addr string
 			handler    http.Handler
-		}{"status", addr, srv.Status()})
+		}{"status", addr, telemetry.Handler(srv.Status(), "status")})
 	}
 	errs := make(chan error, len(listeners))
 	servers := make([]*http.Server, 0, len(listeners))

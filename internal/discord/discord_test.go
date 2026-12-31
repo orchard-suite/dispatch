@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/orchard-suite/dispatch/internal/notice"
 )
@@ -23,10 +24,11 @@ func TestVerifyHoldsOnlyForDiscordsSignature(t *testing.T) {
 	}
 	body := []byte(`{"type":1}`)
 	sig := hex.EncodeToString(ed25519.Sign(priv, append([]byte("1700000000"), body...)))
-	if !b.Verify(sig, "1700000000", body) {
+	if !b.Verify(sig, "1700000000", body, time.Unix(1700000060, 0)) {
 		t.Error("a good signature")
 	}
-	if b.Verify(sig, "1700000001", body) || b.Verify(sig, "1700000000", []byte(`{"type":3}`)) || b.Verify("zz", "1", body) {
+	if b.Verify(sig, "1700000001", body, time.Unix(1700000001, 0)) || b.Verify(sig, "1700000000", []byte(`{"type":3}`), time.Unix(1700000000, 0)) || b.Verify("zz", "1", body, time.Unix(1, 0)) ||
+		b.Verify(sig, "1700000000", body, time.Unix(1700000000, 0).Add(time.Hour)) {
 		t.Error("a signature over anything else")
 	}
 	if _, err := New("t", "nothex"); err == nil {

@@ -18,7 +18,7 @@ import (
 	"github.com/yuin/goldmark/renderer/html"
 
 	"github.com/orchard-suite/platformkit/v3/door"
-	"github.com/orchard-suite/platformkit/v3/telemetry"
+	"github.com/orchard-suite/platformkit/v3/guard"
 
 	"github.com/orchard-suite/dispatch/internal/desk"
 	"github.com/orchard-suite/dispatch/internal/incident"
@@ -183,8 +183,8 @@ func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // Session is the desk.
-func (s *Server) Session() http.Handler {
-	mux := http.NewServeMux()
+func (s *Server) Session() *guard.Port {
+	mux := guard.NewMux()
 	handle := func(pattern string, h http.Handler) { mux.Handle(pattern, s.gate.Wrap(h)) }
 	page := func(pattern string, h http.HandlerFunc) { handle(pattern, s.learn(h)) }
 	change := func(pattern string, h http.HandlerFunc) { handle(pattern, door.SameOrigin(s.publicOrigin, s.log, h)) }
@@ -192,7 +192,7 @@ func (s *Server) Session() http.Handler {
 	// needs a desk role.
 	mine := func(pattern string, h http.Handler) { mux.Handle(pattern, s.anyone(h)) }
 	mineChange := func(pattern string, h http.HandlerFunc) { mine(pattern, door.SameOrigin(s.publicOrigin, s.log, h)) }
-	serveInstall(mux)
+	public := serveInstall(mux)
 	mux.Handle("GET /{$}", s.open.Wrap(http.HandlerFunc(s.home)))
 	handle("GET /live", http.HandlerFunc(s.liveStream))
 	mine("GET /desk.js", http.HandlerFunc(s.deskScript))
@@ -221,6 +221,7 @@ func (s *Server) Session() http.Handler {
 	change("POST /heartbeats", s.admin(s.formSaveHeartbeat))
 	change("POST /heartbeats/{name}/delete", s.admin(s.formDeleteHeartbeat))
 	change("POST /tokens/{id}/revoke", s.admin(s.formRevokeToken))
+	change("POST /tokens/{id}/purpose", s.admin(s.formTokenPurpose))
 	page("GET /notifications", s.admin(s.pageNotifications))
 	change("POST /notifications/channels", s.admin(s.formAddChannel))
 	change("POST /notifications/channels/{id}/test", s.admin(s.formTestChannel))
@@ -258,7 +259,7 @@ func (s *Server) Session() http.Handler {
 	change("POST /pages/{id}/acknowledge", s.formAcknowledgePage)
 	change("POST /pages/{id}/escalate", s.formEscalatePage)
 	mine("POST /api/telemetry", s.relay)
-	return telemetry.Handler(mux, "session")
+	return s.port(mux, guard.Config{Kind: guard.People, Public: public})
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, data map[string]any) {

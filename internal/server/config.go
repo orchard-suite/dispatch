@@ -30,15 +30,8 @@ func (s *Server) apiExport(w http.ResponseWriter, r *http.Request, _ caller) {
 	_, _ = w.Write(b.Bytes())
 }
 
-// apiApply makes the desk's routing what a YAML document says. A personal
-// token may not: anyone on the desk can make one, and the document
-// changes everyone's routing.
+// apiApply makes the desk's routing what a YAML document says.
 func (s *Server) apiApply(w http.ResponseWriter, r *http.Request, by caller) {
-	if p, ok := r.Context().Value(personKey{}).(string); ok && p != "" {
-		s.logRequest(r.Context(), slog.LevelWarn, "config refused: a personal token", r)
-		writeError(w, http.StatusForbidden, "a personal token cannot change the desk's routing; use a token from Settings")
-		return
-	}
 	doc, err := config.Read(http.MaxBytesReader(w, r.Body, config.MaxBody))
 	if err == nil {
 		applied, applyErr := s.desk.Apply(r.Context(), doc, string(by))

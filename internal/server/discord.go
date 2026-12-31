@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/orchard-suite/dispatch/internal/discord"
 	"github.com/orchard-suite/dispatch/internal/notice"
@@ -30,7 +31,7 @@ func (s *Server) apiDiscord(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the body could not be read")
 		return
 	}
-	if !s.discord.Verify(r.Header.Get(discord.SignatureHeader), r.Header.Get(discord.TimestampHeader), body) {
+	if !s.discord.Verify(r.Header.Get(discord.SignatureHeader), r.Header.Get(discord.TimestampHeader), body, time.Now()) {
 		s.logRequest(r.Context(), slog.LevelWarn, "discord refused: bad signature", r)
 		writeError(w, http.StatusUnauthorized, "bad signature")
 		return
