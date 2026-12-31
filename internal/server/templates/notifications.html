@@ -21,6 +21,7 @@ dialog form .db { display:flex; flex-direction:column; gap:12px; max-height:min(
 dialog.wide { width:min(720px, calc(100vw - 24px)); }
 .warn { padding:10px 16px; font-size:13px; color:var(--warn-ink); background:var(--warn-w); border-radius:10px 10px 0 0; }
 @media (max-width:860px) {
+  .flow { flex-wrap:nowrap; gap:5px; font-size:12.5px; margin-top:10px; white-space:nowrap; overflow-x:auto; scrollbar-width:none; }
   .topics { grid-template-columns:1fr; }
   .tbl.stack thead { display:none; }
   .tbl.stack tr { display:flex; flex-wrap:wrap; gap:6px 14px; padding:12px; border-top:1px solid var(--line); }
@@ -33,7 +34,8 @@ dialog.wide { width:min(720px, calc(100vw - 24px)); }
 {{define "answer"}}{{if .Status}}{{if lt .Status 300}}<b class="ok">Delivered</b>{{else if lt .Status 500}}<b class="bad">Refused</b>{{else}}<b class="bad">Failed</b>{{end}}{{else if .LastError}}<b class="bad">Failed</b>{{else}}<b>Not tried yet</b>{{end}}<small>{{if .Status}}code {{.Status}}, {{end}}{{.Attempts}} {{if eq .Attempts 1}}try{{else}}tries{{end}}{{if eq (print .State) "pending"}}{{if .Attempts}}, next {{clock .NextAt}}{{end}}{{end}}</small>{{end}}
 {{define "content"}}
 <main class="page">
-  <div class="ph"><div><h1>Notifications</h1><p class="lede">Any product sends dispatch what happened, as an event. A subscription sends the events it takes to a channel or to people. Every delivery is kept with the answer it got; one that fails is tried again.</p>
+  <div class="ph"><div><h1>Notifications<button type="button" class="info" popovertarget="about" aria-label="About this page"><svg class="i"><use href="#i-info"/></svg></button></h1>
+    <p class="pop" id="about" popover>Any product sends dispatch what happened, as an event. A subscription sends the events it takes to a channel or to people. Every delivery is kept with the answer it got; one that fails is tried again.</p>
     <div class="flow" aria-hidden="true"><b>Event</b><span>to</span><b>Subscription</b><span>to</span><b>Channel</b> or <b>people</b><span>to</span><b>Delivery</b></div></div></div>
   {{if .Done}}<div class="flash ok" data-flash>{{.Done}}</div>{{end}}
   {{if .Bad}}<div class="flash bad" data-message>{{cap .Bad}}.</div>{{end}}
