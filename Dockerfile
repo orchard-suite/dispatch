@@ -2,7 +2,7 @@
 # subscription spawns the Claude Code CLI. So the image carries the engine
 # binary from its pinned image and the pinned CLI, on a Node base the CLI
 # needs, beside the static dispatch binary.
-ARG ENGINE_IMAGE=ghcr.io/dsswift/ion/engine:3.7.3
+ARG ENGINE_IMAGE=ghcr.io/dsswift/ion/engine:3.8.3
 FROM ${ENGINE_IMAGE} AS engine
 
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
