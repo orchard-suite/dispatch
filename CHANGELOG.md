@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.14.1](https://github.com/orchard-suite/dispatch/compare/v2.14.0...v2.14.1) (2026-12-31)
+
+### Bug Fixes
+
+* **dispatch:** take the newest security patches ([8a55e66](https://github.com/orchard-suite/dispatch/commit/8a55e660d69d0c5b1177f80924c422c5efbfa88d))
+
 ## [2.14.0](https://github.com/orchard-suite/dispatch/compare/v2.13.0...v2.14.0) (2026-12-31)
 
 ### Features
