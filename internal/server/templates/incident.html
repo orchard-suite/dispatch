@@ -3,7 +3,9 @@
 .inc { display:grid; grid-template-columns:minmax(0, 1fr) var(--inc-props, 356px); min-height:100vh; }
 .inc .doc { min-width:0; background:var(--panel); padding:16px 40px 72px; }
 .inc .doc > * { max-width:940px; margin-left:auto; margin-right:auto; }
-.inc .crumbs { margin-bottom:10px; }
+.inc .crumbs { margin:0 8px 0 0; }
+.inc .crumbs svg.i { display:none; }
+.inc[data-tab=postmortem] .tabs { margin-top:14px; }
 .idline { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:13px; color:var(--dim); }
 .idline b { color:var(--ink); font-weight:640; font-variant-numeric:tabular-nums; }
 .inc h1 { font-size:24px; line-height:1.3; font-weight:700; letter-spacing:-.018em; margin:10px 0 0; overflow-wrap:break-word; max-width:36em; }
@@ -174,7 +176,16 @@ button.take:hover { background:var(--crit-w); }
   .props { padding:4px 16px 24px; }
   .inc h1 { font-size:19px; }
   .inc kbd { display:none; }
-  .inc .crumbs a, .kv .v a.link { display:inline-flex; align-items:center; min-height:44px; min-width:44px; }
+  #inc-head { margin-top:14px; }
+  .idline { flex-wrap:nowrap; gap:12px; white-space:nowrap; overflow-x:auto; scrollbar-width:none; }
+  .idline > * { flex:none; }
+  .inc .crumbs { gap:4px; margin:0; }
+  .inc .crumbs svg.i { display:block; width:18px; height:18px; color:var(--ink); }
+  .inc .crumbs a { position:relative; min-height:0; } .inc .crumbs a::after { content:""; position:absolute; inset:-13px -40px -13px -13px; }
+  .inc .crumbs a span, .inc .crumbs .sl { display:none; }
+  .inc .crumbs .no { font-weight:600; color:var(--ink); }
+  .pstrip { display:none; }
+  .kv .v a.link { display:inline-flex; align-items:center; min-height:44px; min-width:44px; }
   .tabs { top:52px; }
   .tabs > a { min-height:44px; }
   .inc .sh .seg > button { min-height:44px; }
@@ -219,9 +230,9 @@ button.take:hover { background:var(--crit-w); }
 {{$id := .I.ID}}{{$over := eq .Tab "overview"}}
 <main class="inc" data-tab="{{.Tab}}">
 <div class="doc">
-  <nav class="crumbs" aria-label="Breadcrumbs"><a href="/history">Incidents</a><span aria-hidden="true">/</span><span>#{{$id}}</span></nav>
   <header id="inc-head" data-live>
     <div class="idline">
+      <nav class="crumbs" aria-label="Breadcrumbs"><a href="/history" aria-label="Back to incidents"><svg class="i"><use href="#i-back"/></svg><span>Incidents</span></a><span class="sl" aria-hidden="true">/</span><span class="no">#{{$id}}</span></nav>
       <span class="sev {{.I.Severity}}">{{cap .I.Severity}}</span>
       <span class="st {{.I.Phase}}">{{cap .I.Phase}}</span>
       {{if and .I.FiringAlerts (not .I.ResolvedAt)}}<span class="firing">{{.I.FiringAlerts}} firing</span>{{end}}
@@ -236,6 +247,7 @@ button.take:hover { background:var(--crit-w); }
     </div>
   </header>
 
+  {{if $over}}
   <section class="summary{{if not (or .Summary.Text .Differ)}} empty{{end}}" id="inc-summary" data-live aria-label="Summary">
     <div class="sh"><h2>Summary</h2>{{with .Summary}}{{if .Text}}<span class="aside">{{if eq .From "summary"}}by {{who .By}}, {{clock .At}}{{else if eq .From "status update"}}from {{who .By}}'s status update, {{clock .At}}{{else if eq .From "description"}}from {{who .By}} when it opened{{else if eq .From "note"}}from {{who .By}}'s note, {{clock .At}}{{else}}from the alert, {{.By}}{{end}}</span>{{end}}{{end}}
       <span class="tools"><button type="button" class="linkish" data-key="E" data-cmd="{{if .Summary.Text}}Edit the summary{{else}}Write a summary{{end}}" data-group="Work it" onclick="var s=this.closest('.summary');s.classList.add('editing');var t=s.querySelector('textarea');t.focus();t.setSelectionRange(t.value.length,t.value.length)">{{if .Summary.Text}}Edit{{else}}Write a summary{{end}} <kbd>E</kbd></button></span></div>
@@ -252,11 +264,12 @@ button.take:hover { background:var(--crit-w); }
   <div class="next{{if .Next.Hot}} hot{{end}}" id="inc-next" data-live>
     <div class="say"><div class="lbl">Next move</div><p>{{.Next.Say}}</p></div>
     <div class="go">
-      {{if .I.ResolvedAt}}{{if $over}}<a class="btn primary" href="/incidents/{{$id}}/postmortem">{{if .Postmortem}}Open the postmortem{{else}}Write the postmortem{{end}} <kbd>P</kbd></a>{{else if .AddFirst}}<button type="button" class="primary" data-key="I" data-cmd="Add an action item" data-group="Work it" onclick="var f=document.getElementById('act-add');if(!f)return;f.hidden=false;var o=document.getElementById('act-open');if(o)o.hidden=true;f.elements.text.focus()">Add an action item <kbd>I</kbd></button>{{end}}{{end}}
+      {{if .I.ResolvedAt}}<a class="btn primary" href="/incidents/{{$id}}/postmortem">{{if .Postmortem}}Open the postmortem{{else}}Write the postmortem{{end}} <kbd>P</kbd></a>{{end}}
       {{range .Moves}}{{if .Primary}}<form method="post" action="/incidents/{{$id}}/state" data-event="incident.state" data-attr="{{.To}}" data-done="#{{$id}} is {{.To}} now."><input type="hidden" name="to" value="{{.To}}"><button type="submit" class="primary" data-key="{{.Key}}" data-cmd="{{.Label}}" data-group="Move #{{$id}}">{{.Label}} <kbd>{{.Key}}</kbd></button></form>{{end}}{{end}}
       <span class="also">{{range .Moves}}{{if not .Primary}}<form method="post" action="/incidents/{{$id}}/state" data-event="incident.state" data-attr="{{.To}}" data-done="#{{$id}} is {{.To}} now."><input type="hidden" name="to" value="{{.To}}"><button type="submit" class="quiet" data-key="{{.Key}}" data-cmd="{{.Label}}" data-group="Move #{{$id}}">{{.Label}} <kbd>{{.Key}}</kbd></button></form>{{end}}{{end}}</span>
     </div>
   </div>
+  {{end}}
 
   <nav class="tabs" aria-label="Incident">
     <a href="/incidents/{{$id}}" class="{{if $over}}on{{end}}"{{if $over}} aria-current="page"{{else}} data-key="V" data-cmd="Overview" data-group="Go to"{{end}}>Overview{{if not $over}} <kbd>V</kbd>{{end}}</a>
@@ -359,7 +372,7 @@ button.take:hover { background:var(--crit-w); }
         <div class="txt"><span>{{.Text}}</span>{{if .Owner}} <span class="dim small">{{who .Owner}}</span>{{end}}{{if .WorkURL}} <a class="link small" href="{{.WorkURL}}">{{or .WorkItem "tracked"}}</a>{{end}}</div>
       </div>{{end}}
     </div>{{end}}</div>
-    {{if not .AddFirst}}<button type="button" class="quiet act-open" id="act-open" data-key="I" data-cmd="Add an action item" data-group="Work it" onclick="var f=document.getElementById('act-add');if(!f)return;f.hidden=false;var o=document.getElementById('act-open');if(o)o.hidden=true;f.elements.text.focus()">Add an action item <kbd>I</kbd></button>{{end}}
+    <button type="button" class="quiet act-open" id="act-open" data-key="I" data-cmd="Add an action item" data-group="Work it" onclick="var f=document.getElementById('act-add');if(!f)return;f.hidden=false;var o=document.getElementById('act-open');if(o)o.hidden=true;f.elements.text.focus()">Add an action item <kbd>I</kbd></button>
     <form method="post" action="/incidents/{{$id}}/actions" class="addact act-add" id="act-add" hidden data-event="action.add" data-clear data-done="Action item added.">
       <input type="hidden" name="back" value="postmortem">
       <input type="text" name="text" required placeholder="What we change" aria-label="Action item">

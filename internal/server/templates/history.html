@@ -15,7 +15,10 @@
 .bar .q kbd { z-index:2; position:absolute; right:9px; top:50%; transform:translateY(-50%); cursor:text; }
 .bar select { width:auto; flex:0 0 auto; }
 .bar .chip { display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:0 10px; border-radius:999px; background:var(--sel); color:var(--ink); font-size:12.5px; font-weight:600; }
-.count { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:baseline; color:var(--dim); font-size:13px; margin:0 0 8px; }
+.ph { align-items:center; margin-bottom:4px; }
+.fil { display:none; }
+.fil .on { font-size:12px; color:var(--accent-ink); }
+.count { display:flex; gap:4px 14px; align-items:baseline; color:var(--dim); font-size:13px; white-space:nowrap; }
 .count b { color:var(--ink); font-variant-numeric:tabular-nums; }
 .count a { color:var(--ink-2); font-weight:560; }
 #incidents { table-layout:auto; }
@@ -78,14 +81,23 @@
   #incidents .c-own .nm { display:inline; }
   .times { height:44px; padding:0 12px; margin:0; }
 }
+@media (min-width:861px) { .bar .narrow { display:contents; } }
 @media (max-width:860px) {
+  .ph { flex-wrap:nowrap; }
+  .page .ph .tools { margin-left:auto; }
+  .tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  .tabs > * { flex:none; }
+  .bar .q { flex:1 1 0; }
+  .fil { display:inline-flex; }
+  .bar .narrow:popover-open { display:flex; flex-direction:column; gap:10px; width:calc(100vw - 32px); max-width:none; margin:8px 16px; position-area:bottom span-all; }
+  .count { flex-wrap:wrap; } .count a { min-height:44px; display:inline-flex; align-items:center; }
   .tabs a, .tabs .saved { min-height:44px; min-width:44px; justify-content:center; white-space:nowrap; }
   .tabs .save, .ph .seg > a { min-height:44px; }
   #list > p.hint { display:none; }
   .col .fold a { display:flex; align-items:center; min-height:44px; }
   .tabs .saved button { min-height:44px; min-width:36px; }
   .tabs .save { margin-left:8px; }
-  .bar select { flex:1 1 40%; }
+  .bar select { width:100%; }
   .bar .q kbd { display:none; }
   .bar .seg { flex:1 1 100%; } .bar .seg > * { flex:1; justify-content:center; min-height:44px; }
   .cols { flex-direction:column; align-items:stretch; } .col, .col.empty-col, .col.folded { flex:none; width:100%; }
@@ -96,7 +108,8 @@
 {{define "content"}}
 <main class="page wide">
   <div class="ph">
-    <div><h1>Incidents</h1><p class="lede">Every incident the desk has held. Pick a view, search, sort any column.</p></div>
+    <h1>Incidents<button type="button" class="info" popovertarget="about" aria-label="About this page"><svg class="i"><use href="#i-info"/></svg></button></h1>
+    <p class="pop" id="about" popover>Every incident the desk has held. Pick a view, search, sort any column. Repeats of a title on a service in one day fold into one row.</p>
     <div class="tools">
       <nav class="seg" aria-label="Layout">
         <a href="{{.ListHref}}" class="{{if eq .Layout "list"}}on{{end}}" data-cmd="Show as a list" data-group="View">List</a>
@@ -117,15 +130,16 @@
     {{if not .Fold}}<input type="hidden" name="fold" value="0">{{end}}
     {{if .Service}}<input type="hidden" name="service" value="{{.Service}}">{{end}}
     <label class="q"><input type="search" name="q" value="{{.Query}}" placeholder="Search titles, services, owners, or #number" aria-label="Search incidents" data-search><kbd>/</kbd></label>
+    <button type="button" class="fil" popovertarget="filter"><svg class="i"><use href="#i-filter"/></svg>Filter{{if or .Severity .State}} <b class="on">on</b>{{end}}</button>
+    <div class="pop narrow" id="filter" popover>
     <select name="severity" aria-label="Severity" onchange="this.form.requestSubmit()"><option value="">Any severity</option>{{range .Severities}}<option value="{{.}}"{{if eq (print .) $.Severity}} selected{{end}}>{{cap .}}</option>{{end}}</select>
     <select name="state" aria-label="State" onchange="this.form.requestSubmit()"><option value="">Any state</option>{{range .States}}<option value="{{.}}"{{if eq (print .) $.State}} selected{{end}}>{{cap .}}</option>{{end}}</select>
+    <p class="count" id="count" data-live><span{{if ne (len .Rows) .Total}} title="{{len .Rows}} rows for {{.Total}} incidents{{if .Capped}}, the newest {{.Total}}{{end}}"{{end}}><b>{{len .Rows}}</b> row{{if ne (len .Rows) 1}}s{{end}}{{if .Capped}} of the newest {{.Total}}{{end}}, {{if .Fold}}<a href="{{.AllHref}}" title="Show every one">repeats folded</a>{{else}}<a href="{{.FoldHref}}" title="Fold repeats">none folded</a>{{end}}</span>{{if .Filtered}}<a href="/history{{if .View}}?view={{.View}}{{end}}">Clear the search</a>{{end}}</p>
+    </div>
     {{if .Service}}<a class="chip" href="{{.NoService}}" aria-label="Stop filtering by {{.Service}}">service <span class="mono">{{.Service}}</span> &times;</a>{{end}}
   </form>
 
   <div id="list" data-live>
-    <p class="count"><span><b>{{len .Rows}}</b> row{{if ne (len .Rows) 1}}s{{end}}{{if ne (len .Rows) .Total}} for <b>{{.Total}}</b> incidents{{end}}{{if .Capped}}, the newest {{.Total}}{{end}}</span>
-      {{if .Fold}}<span>Repeats of a title on a service in one day fold into one row. <a href="{{.AllHref}}">Show every one</a></span>{{else}}<span>Every incident on its own row. <a href="{{.FoldHref}}">Fold repeats</a></span>{{end}}
-      {{if .Filtered}}<a href="/history{{if .View}}?view={{.View}}{{end}}">Clear the search</a>{{end}}</p>
     {{if not .Rows}}
     <div class="panel"><div class="empty"><b>Nothing here</b>{{if .Filtered}}Try fewer words, or clear the search.{{else if eq .View "mine"}}You hold no incidents.{{else if eq .View "postmortem"}}Every incident a person worked has its postmortem.{{else}}No incident fits this view.{{end}}</div></div>
     {{else if eq .Layout "board"}}

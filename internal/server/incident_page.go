@@ -92,12 +92,6 @@ func (s *Server) renderIncident(w http.ResponseWriter, r *http.Request, tab stri
 			activity[n].IsSummary = true
 		}
 	}
-	open := 0
-	for _, a := range v.Actions {
-		if !a.Done {
-			open++
-		}
-	}
 	s.render(w, r, http.StatusOK, "incident", map[string]any{
 		"Tab": tab, "I": v.Incident, "Alerts": v.Alerts, "Timeline": v.Timeline, "Postmortem": v.Postmortem, "Actions": v.Actions,
 		"Body": body, "Saved": r.URL.Query().Has("saved"), "Changes": changes,
@@ -107,8 +101,7 @@ func (s *Server) renderIncident(w http.ResponseWriter, r *http.Request, tab stri
 		"Groups": groups, "Summary": summary,
 		"Activity": activity, "Entries": len(folded), "Highlights": highlights,
 		"Phases": phasesOf(v.Incident), "Moves": movesOf(v.Incident), "Next": nextMoveWith(v.Incident, v.Postmortem != nil, v.Actions, now),
-		"AddFirst": v.ResolvedAt != nil && (len(v.Actions) == 0 || open > 0),
-		"Strip":    incidentStrip(v.Incident, v.Timeline, v.Alerts, changes, now), "Differ": alertsDiffer(v.Alerts),
+		"Strip": incidentStrip(v.Incident, v.Timeline, v.Alerts, changes, now), "Differ": alertsDiffer(v.Alerts),
 		"People": addressBook(known), "GroupParts": strings.Split(v.GroupKey, "|"),
 	})
 }
