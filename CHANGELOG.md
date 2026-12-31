@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.13.0](https://github.com/orchard-suite/dispatch/compare/v2.12.1...v2.13.0) (2026-12-31)
+
+### Features
+
+* **dispatch:** say which mail a mail answers ([04757b5](https://github.com/orchard-suite/dispatch/commit/04757b5f6a0a0b77196008470d725ebdb9f18685))
+
 ## [2.12.1](https://github.com/orchard-suite/dispatch/compare/v2.12.0...v2.12.1) (2026-12-31)
 
 ### Bug Fixes
