@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.14.4](https://github.com/orchard-suite/dispatch/compare/v2.14.3...v2.14.4) (2027-01-01)
+
+### Bug Fixes
+
+* **dispatch:** trust a result Exchange signed ([b39d346](https://github.com/orchard-suite/dispatch/commit/b39d3469db2c079dab650ece8d6a437ebb149cf5))
+
 ## [2.14.3](https://github.com/orchard-suite/dispatch/compare/v2.14.2...v2.14.3) (2026-12-31)
 
 ### Bug Fixes
