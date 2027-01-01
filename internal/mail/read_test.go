@@ -160,6 +160,7 @@ func TestVouchedTrustsOnlyTheMailServicesOwnWord(t *testing.T) {
 	const as = "X-MS-Exchange-Organization-AuthAs: "
 	const sent = "Resent-From: <help@example.com>"
 	const inside = "Authentication-Results: dkim=none (message not signed) header.d=none;dmarc=none action=none header.from=example.com;"
+	const named = "Authentication-Results: mx.microsoft.com 1; dkim=none (message not signed) header.d=none; dmarc=none action=none header.from=example.com"
 	pass := "Authentication-Results: spf=pass (sender IP is 192.0.2.1) smtp.mailfrom=example.com; dkim=pass (signature was verified) header.d=example.com;dmarc=pass action=none header.from=example.com;compauth=pass reason=100"
 	for name, c := range map[string]struct {
 		lines []string
@@ -173,6 +174,9 @@ func TestVouchedTrustsOnlyTheMailServicesOwnWord(t *testing.T) {
 		"best guess without policy": {[]string{as + "Anonymous", strings.ReplaceAll(pass, "dmarc=pass", "dmarc=bestguesspass")}, true},
 		// Mail a rule sent on is Internal whoever wrote it: its writer is vouched for only when nothing says it came in from outside.
 		"sent on, written inside":      {[]string{as + "Internal", sent, inside, inside}, true},
+		"sent on, Exchange named":      {[]string{as + "Internal", sent, named, inside}, true},
+		"sent on, named and checked":   {[]string{as + "Internal", sent, named, "Authentication-Results: mx.microsoft.com 1; spf=fail smtp.mailfrom=example.org; dkim=none; dmarc=fail header.from=example.com"}, false},
+		"sent on, another service":     {[]string{as + "Internal", sent, "Authentication-Results: mx.example.org 1; dkim=none; dmarc=none"}, false},
 		"sent on, nothing said":        {[]string{as + "Internal", sent}, false},
 		"sent on, forged outside":      {[]string{as + "Internal", sent, inside, "Authentication-Results: spf=fail smtp.mailfrom=example.org; dkim=none (message not signed) header.d=none;dmarc=fail action=oreject header.from=example.com"}, false},
 		"sent on, checked outside":     {[]string{as + "Internal", sent, inside, "Authentication-Results: spf=pass smtp.mailfrom=example.org; dkim=none; dmarc=none action=none header.from=example.com"}, false},

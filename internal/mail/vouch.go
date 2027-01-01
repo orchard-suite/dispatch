@@ -173,6 +173,10 @@ func sentOn(h mail.Header) bool {
 	return len(h["Resent-From"]) > 0 || len(h["X-Ms-Exchange-Inbox-Rules-Loop"]) > 0 || redirected(h)
 }
 
+// exchangeService is the name Exchange puts on some of the results it writes
+// on its own people's mail; on the rest it puts none.
+const exchangeService = "mx.microsoft.com"
+
 // neverOutside says whether a message was written and sent on inside
 // Exchange. Exchange checks mail that comes in from outside and writes what
 // it found, and seals it; on its own people's mail it writes that there was
@@ -187,7 +191,7 @@ func neverOutside(h mail.Header, from string) bool {
 	lines := h["Authentication-Results"]
 	for _, line := range lines {
 		service, results := authResults(line)
-		if service != "" || len(results) == 0 {
+		if service != "" && service != exchangeService || len(results) == 0 {
 			return false
 		}
 		for _, r := range results {
