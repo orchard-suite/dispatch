@@ -450,6 +450,8 @@ to it the same way.
   signed code after a `+`, on both mail senders. A reply is matched by
   that code, there or in the message it says it replies to, and never by
   its subject. It needs `MAIL_INBOX`.
+  An event may name one of its product's registered addresses
+  (`reply.address`), and a reply to its mail then goes there, code and all.
 - **Teams**: the bot's card has a box and a **Reply** button. The answer is
   from the person whose Teams account sent it.
 - **Discord**: the bot's message has a **Reply** button that opens a box.

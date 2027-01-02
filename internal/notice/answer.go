@@ -17,6 +17,9 @@ const MaxAddresses = 100
 // read here.
 type Reply struct {
 	Token string `json:"token"`
+	// Address is where its mail is answered: one of the addresses the
+	// producer registered. "" is the desk's own.
+	Address string `json:"address,omitempty"`
 }
 
 // AnswerKind says what an answer is.

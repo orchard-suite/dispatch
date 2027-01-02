@@ -109,8 +109,11 @@ type Event struct {
 	Reply *Reply `json:"reply,omitempty"`
 	// Answers says the event can be answered, set by dispatch when it kept
 	// the event's reply token and knows where its producer takes answers.
-	Answers bool      `json:"answers,omitempty"`
-	At      time.Time `json:"at"`
+	Answers bool `json:"answers,omitempty"`
+	// AnswersAt is the producer's own address its mail is answered at, set
+	// by dispatch from the reply; "" is the desk's.
+	AnswersAt string    `json:"answers_at,omitempty"`
+	At        time.Time `json:"at"`
 }
 
 // Picture is one picture a page shows: its content id, its type, and its
@@ -186,6 +189,13 @@ func (e Event) Validate() error {
 		return bad("acknowledge and resolve need the dedup_key of what they move")
 	case e.Reply != nil && (e.Reply.Token == "" || len(e.Reply.Token) > MaxReplyToken):
 		return bad("reply needs a token of 1 to %d characters", MaxReplyToken)
+	}
+	if e.Reply != nil && e.Reply.Address != "" {
+		at, err := NormalEmail(e.Reply.Address)
+		if err != nil {
+			return bad("reply.address must be an email address")
+		}
+		e.Reply.Address = at
 	}
 	if _, err := checkPictures(e.Pictures); err != nil {
 		return err

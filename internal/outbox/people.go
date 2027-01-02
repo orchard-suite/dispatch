@@ -55,7 +55,7 @@ func (mp mailPerson) SendPerson(ctx context.Context, out notice.Outgoing) (int, 
 	out.Event.Answers = out.Event.Answers && replyTo != nil
 	l := notice.Mail(out.Event, out.Ack, out.Zone)
 	if out.Event.Answers {
-		l.ReplyTo, l.ID = replyTo(out.MessageID)
+		l.ReplyTo, l.ID = replyTo(out.MessageID, out.Event.AnswersAt)
 	}
 	return mp.m.Send(ctx, out.Person.Email, l)
 }
