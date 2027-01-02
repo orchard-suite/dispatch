@@ -159,6 +159,33 @@ func TestAReplyByMailComesBackWithItsToken(t *testing.T) {
 	}
 }
 
+func TestAReplyGoesToTheAddressItsProductNamedAndStillFindsItsNotice(t *testing.T) {
+	w := start(t)
+	ask := func(key, address string) notice.Letter {
+		t.Helper()
+		if _, err := w.out.Accept(t.Context(), notice.Event{Producer: "beacon", Kind: "request.answered", Key: key, Title: "Your request has an answer", To: []notice.Target{{Person: ada}}, Reply: &notice.Reply{Token: token, Address: address}}); err != nil {
+			t.Fatal(err)
+		}
+		w.out.SendDue(t.Context())
+		return w.last()
+	}
+	// An address nobody registered would lose the answer, so the desk's own takes it.
+	if l := ask("k1", "help@example.com"); !strings.HasPrefix(l.ReplyTo, "desk+r") {
+		t.Errorf("answered at %q", l.ReplyTo)
+	}
+	if err := w.st.RegisterAddresses(t.Context(), "beacon", []string{"help@example.com"}, w.now); err != nil {
+		t.Fatal(err)
+	}
+	l := ask("k2", "Help@example.com")
+	if !strings.HasPrefix(l.ReplyTo, "help+r") || !strings.HasSuffix(l.ReplyTo, "@example.com") {
+		t.Fatalf("answered at %q", l.ReplyTo)
+	}
+	w.come(pass, "From: "+ada, "To: "+l.ReplyTo, "", "Yes.")
+	if got := w.got(); len(got) != 1 || got[0].Type != answers.ReplyReceived || got[0].Data.Token != token || got[0].Data.Notice.Key != "k2" {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestAReplyIsNeverMatchedByItsSubjectOrAMadeUpCode(t *testing.T) {
 	w := start(t)
 	l := w.tell("request-7")

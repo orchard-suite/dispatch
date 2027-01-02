@@ -291,9 +291,10 @@ func (o *Outbox) decide(ctx context.Context, verb string, e notice.Event, by inc
 type Answering struct {
 	// Takes says whether a producer's answers have somewhere to go.
 	Takes func(producer string) bool
-	// ReplyTo is the address a reply to one message goes to and that
-	// message's own Message-ID; nil when the desk reads no mail.
-	ReplyTo func(messageID int64) (address, id string)
+	// ReplyTo is the address a reply to one message goes to, made of at or
+	// of the desk's own when at is empty, and that message's own
+	// Message-ID; nil when the desk reads no mail.
+	ReplyTo func(messageID int64, at string) (address, id string)
 }
 
 // UseAnswers lets events that carry a reply token be answered.
@@ -305,7 +306,7 @@ func (o *Outbox) UseAnswers(a Answering) { o.answering = a }
 // offers no way to answer.
 func (o *Outbox) answerable(ctx context.Context, e *notice.Event) (sealed string) {
 	reply := e.Reply
-	e.Reply, e.Answers = nil, false
+	e.Reply, e.Answers, e.AnswersAt = nil, false, ""
 	if reply == nil {
 		return ""
 	}
@@ -319,6 +320,14 @@ func (o *Outbox) answerable(ctx context.Context, e *notice.Event) (sealed string
 		return ""
 	}
 	e.Answers = true
+	if reply.Address != "" {
+		// Mail to an address nobody registered would reach no one, so the desk's own takes it.
+		if owner, err := o.store.AddressProducer(ctx, reply.Address); err == nil && owner == e.Producer {
+			e.AnswersAt = reply.Address
+		} else {
+			o.log.WarnContext(ctx, "an event is answered at the desk's own address, since its producer registered no such one", "producer", e.Producer, "kind", e.Kind)
+		}
+	}
 	return sealed
 }
 

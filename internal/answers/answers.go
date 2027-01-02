@@ -113,15 +113,21 @@ func (c *Carrier) codeOf(messageID int64) (string, error) {
 	return "r" + id + "-" + strings.ToLower(base32.StdEncoding.EncodeToString(sum[:13]))[:20], nil
 }
 
-// ReplyTo is the address a reply to one message goes to, the desk's own
-// with the message's code after a plus, and that message's Message-ID.
-func (c *Carrier) ReplyTo(messageID int64) (address, id string) {
+// ReplyTo is the address a reply to one message goes to, and that message's
+// Message-ID. The address is to, one its producer registered, or the desk's
+// own when to is empty, with the message's code after a plus: the code is
+// what finds the message again, whatever Message-ID the letter went out with.
+func (c *Carrier) ReplyTo(messageID int64, to string) (address, id string) {
 	key, err := c.codeOf(messageID)
-	at := strings.LastIndex(c.From, "@")
-	if err != nil || at < 0 {
+	own := strings.LastIndex(c.From, "@")
+	if err != nil || own < 0 {
 		return "", ""
 	}
-	return c.From[:at] + "+" + key + c.From[at:], key + c.From[at:]
+	at := strings.LastIndex(to, "@")
+	if at < 0 {
+		to, at = c.From, own
+	}
+	return to[:at] + "+" + key + to[at:], key + c.From[own:]
 }
 
 // answers finds the message that mail answers, by the code in the address

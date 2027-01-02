@@ -25,7 +25,7 @@ func TestAReplyTokenIsKeptSealedAndShownToNobody(t *testing.T) {
 	if _, err := o.AddSubscription(ctx, notice.Subscription{ChannelID: ch.ID, Topics: []string{"vantage.mention"}}); err != nil {
 		t.Fatal(err)
 	}
-	o.UseAnswers(Answering{Takes: func(p string) bool { return p == "vantage" }, ReplyTo: func(int64) (string, string) { return "desk+r1-code@example.com", "r1-code@example.com" }})
+	o.UseAnswers(Answering{Takes: func(p string) bool { return p == "vantage" }, ReplyTo: func(int64, string) (string, string) { return "desk+r1-code@example.com", "r1-code@example.com" }})
 	ask := func(producer, key string) Accepted {
 		t.Helper()
 		e := event(key, notice.Target{Person: "bo@example.com"})

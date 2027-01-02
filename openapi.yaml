@@ -1324,6 +1324,7 @@ components:
             any other event is sent all the same, with no way to answer.
           properties:
             token: {type: string, minLength: 1, maxLength: 2000, description: "The producer's own word for what is answered. Kept sealed, handed back as it came, and shown to nobody."}
+            address: {type: string, format: email, description: "One of the addresses the producer registered with `PUT /v1/addresses`: a reply to the event's mail goes there, with a code after a plus that says which mail it answers. The desk's own address when left out, or when the producer registered no such one."}
         at: {type: string, format: date-time, description: When it happened; now when left out.}
     ReceivedAnswer:
       type: object
