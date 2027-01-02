@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.15.0](https://github.com/orchard-suite/dispatch/compare/v2.14.4...v2.15.0) (2027-01-02)
+
+### Features
+
+* **dispatch:** answer mail at a product's own address ([bcb035a](https://github.com/orchard-suite/dispatch/commit/bcb035ae8296e310006eebd8e6774dadd7af2243))
+
 ## [2.14.4](https://github.com/orchard-suite/dispatch/compare/v2.14.3...v2.14.4) (2027-01-01)
 
 ### Bug Fixes
